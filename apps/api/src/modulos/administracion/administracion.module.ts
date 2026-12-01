@@ -3,7 +3,6 @@ import { IdentidadModule } from '../identidad/identidad.module';
 import { RepositorioAdmin } from './infraestructura/repositorio-admin';
 import { RepositorioAplicaciones } from './infraestructura/repositorio-aplicaciones';
 import { RepositorioAreas } from './infraestructura/repositorio-areas';
-import { ServicioIntranet } from './infraestructura/servicio-intranet';
 import { AdminController } from './presentacion/admin.controller';
 import { CatalogosController } from './presentacion/catalogos.controller';
 
@@ -11,7 +10,7 @@ import { CatalogosController } from './presentacion/catalogos.controller';
 @Module({
   imports: [IdentidadModule],
   controllers: [AdminController, CatalogosController],
-  providers: [RepositorioAdmin, RepositorioAplicaciones, RepositorioAreas, ServicioIntranet],
+  providers: [RepositorioAdmin, RepositorioAplicaciones, RepositorioAreas],
   exports: [RepositorioAreas],
 })
 export class AdministracionModule {}

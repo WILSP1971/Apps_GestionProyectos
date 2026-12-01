@@ -18,7 +18,7 @@ SELECT s.id, s.codigo, s.titulo, s.descripcion,
        d.nombre AS departamento, d.color_hex AS "departamentoColor", s.solicitante_id AS "solicitanteId", u.nombre_completo AS "solicitanteNombre",
        to_char(s.fecha_deseada, 'YYYY-MM-DD') AS "fechaDeseada",
        s.proyecto_id AS "proyectoId", pr.codigo AS "proyectoCodigo", pr.nombre AS "proyectoNombre",
-       s.aplicacion_id AS "aplicacionId", ap.nombre AS "aplicacionNombre", s.empresa_nombre AS "empresaNombre", s.servidor_nombre AS "servidorNombre",
+       s.aplicacion_id AS "aplicacionId", ap.nombre AS "aplicacionNombre",
        s.version, s.creado_en AS "creadoEn", s.actualizado_en AS "actualizadoEn", s.eliminado,
        coalesce((SELECT array_agg(t.nombre ORDER BY t.nombre)
                    FROM gestion.solicitud_tecnologias st JOIN gestion.tecnologias t ON t.id = st.tecnologia_id

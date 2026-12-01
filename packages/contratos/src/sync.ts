@@ -58,8 +58,6 @@ export interface SolicitudSync {
   /** Aplicación de software sobre la que trata */
   aplicacionId?: string | null;
   aplicacionNombre?: string | null;
-  empresaNombre?: string | null;
-  servidorNombre?: string | null;
   solicitanteId: string;
   solicitanteNombre: string;
   fechaDeseada?: string;

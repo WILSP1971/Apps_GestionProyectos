@@ -214,12 +214,7 @@ export function DetalleSolicitud() {
         <Tarjeta titulo="Detalles de la solicitud">
           <div className="space-y-4">
             <Dato etiqueta="Descripción"><p className="whitespace-pre-line">{s.descripcion}</p></Dato>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Dato etiqueta="Empresa">
-                {s.empresaNombre ? <>{s.empresaNombre}{s.servidorNombre && <span className="block text-xs text-atenuado">Servidor {s.servidorNombre}</span>}</> : null}
-              </Dato>
-              <Dato etiqueta="Área / departamento">{s.departamento}</Dato>
-            </div>
+            <Dato etiqueta="Área / departamento">{s.departamento}</Dato>
             {(s.objetivos || s.justificacion) && (
               <div className="grid gap-4 md:grid-cols-2">
                 {s.objetivos && <Dato etiqueta="Objetivos">{s.objetivos}</Dato>}

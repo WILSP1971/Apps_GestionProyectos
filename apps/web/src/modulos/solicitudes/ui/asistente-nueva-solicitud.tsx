@@ -7,10 +7,10 @@ import { useForm, type UseFormReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { toast } from 'sonner';
-import { AlertCircle, AppWindow, Building2, CopyCheck, FolderKanban, Info, MapPin, Paperclip, Save, Send, Sparkles, X } from 'lucide-react';
+import { AlertCircle, AppWindow, CopyCheck, FolderKanban, Info, MapPin, Paperclip, Save, Send, Sparkles, X } from 'lucide-react';
 import {
   aplicacionesPara, DESCRIPCION_TIPO, esquemaNuevaSolicitud, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, PRIORIDADES, tamanoLegible, TIPOS_SOLICITUD,
-  esIncidente, type AplicacionVista, type AreaVista, type ItemCatalogo, type NuevaSolicitud, type TipoSolicitud,
+  esIncidente, type AplicacionVista, type AreaVista, type NuevaSolicitud, type TipoSolicitud,
 } from '@sierraflow/contratos';
 import { dbLocal } from '@/lib/offline/db';
 import { cn } from '@/lib/utils';
@@ -23,8 +23,7 @@ import { SelectorAdjuntos } from '@/modulos/adjuntos/ui/selector-adjuntos';
 import { IconoAdjunto } from '@/modulos/adjuntos/ui/icono-adjunto';
 import { buscarSimilares, crearSolicitud } from '../aplicacion/casos-uso';
 import { obtenerAplicaciones } from '../infraestructura/catalogo-aplicaciones';
-import { obtenerAreas, obtenerEmpresas, servidorElegido } from '../infraestructura/catalogos-organizacion';
-import { useIntranetObligatoria } from '@/componentes/layout/servidor-conexion';
+import { obtenerAreas } from '../infraestructura/catalogos-organizacion';
 import { InsigniaPrioridad } from './insignias';
 
 type Formulario = z.input<typeof esquemaNuevaSolicitud>;
@@ -43,7 +42,7 @@ const CLAVE_BORRADOR = 'borrador-nueva-solicitud';
 
 const VALORES_INICIALES: Formulario = {
   titulo: '', descripcion: '', objetivos: '', justificacion: '', tipo: 'NUEVO', prioridad: 'MEDIA', aplicacionId: null,
-  fechaDeseada: '', tecnologias: [], criterios: [], departamentoId: null, empresaId: null, empresaNombre: null, enviar: false,
+  fechaDeseada: '', tecnologias: [], criterios: [], departamentoId: null, enviar: false,
 };
 
 function Error({ mensaje }: { mensaje?: string }) {
@@ -80,10 +79,9 @@ function Stepper({ pasos, actual, irA }: { pasos: Paso[]; actual: number; irA: (
   );
 }
 
-function PasoInformacion({ form, aplicaciones, archivos, setArchivos, errorAplicacion, areas, empresas, errores, servidor, recargarEmpresas, empresaObligatoria }: {
+function PasoInformacion({ form, aplicaciones, archivos, setArchivos, errorAplicacion, areas, errores }: {
   form: Form; aplicaciones: AplicacionVista[] | null; archivos: File[]; setArchivos: (a: File[]) => void; errorAplicacion?: string;
-  areas: AreaVista[] | null; empresas: { datos: ItemCatalogo[]; error?: string } | null; errores: { area?: string; empresa?: string };
-  servidor: string | null; recargarEmpresas: () => void; empresaObligatoria: boolean;
+  areas: AreaVista[] | null; errores: { area?: string };
 }) {
   const { register, watch, setValue, formState: { errors } } = form;
   const tipo = watch('tipo');
@@ -126,46 +124,19 @@ function PasoInformacion({ form, aplicaciones, archivos, setArchivos, errorAplic
           {(() => { const app = opciones.find((a) => a.id === watch('aplicacionId')); return app?.descripcion ? <p className="mt-1.5 text-[11px] text-atenuado">{app.descripcion}</p> : null; })()}
         </div>
       </div>
-      <div className="grid gap-5 md:grid-cols-2">
-        <div>
-          <label className="etiqueta" htmlFor="empresaId">
-            Empresa {empresaObligatoria && '*'}{servidor && <span className="ml-1 font-normal normal-case text-atenuado">· servidor {servidor}</span>}
-          </label>
-          {empresas === null ? <div className="h-10 animate-pulse rounded-lg bg-panel-2/60" /> : empresas.datos.length ? (
-            <div className="relative">
-              <Building2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-atenuado" />
-              <select id="empresaId" className={cn('campo pl-9', errores.empresa && 'border-red-500/60')} value={watch('empresaId') ?? ''}
-                onChange={(e) => {
-                  const emp = empresas.datos.find((x) => x.id === e.target.value);
-                  setValue('empresaId', emp?.id ?? null, { shouldDirty: true });
-                  setValue('empresaNombre', emp?.nombre ?? null, { shouldDirty: true });
-                }}>
-                <option value="">Selecciona la empresa…</option>
-                {empresas.datos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-              </select>
-            </div>
-          ) : (
-            <div className="flex items-start gap-2 rounded-lg border border-dashed border-amber-500/40 px-3 py-2.5 text-xs text-amber-200">
-              <p className="min-w-0 flex-1">No se pudo cargar la lista de empresas de la intranet{empresas.error ? ` (${empresas.error})` : ''}.</p>
-              <button type="button" onClick={recargarEmpresas} className="shrink-0 rounded-md border border-amber-400/40 px-2 py-0.5 hover:bg-amber-500/10">Reintentar</button>
-            </div>
-          )}
-          <Error mensaje={errores.empresa} />
-        </div>
-        <div>
-          <label className="etiqueta" htmlFor="departamentoId">Área / departamento *</label>
-          {areas === null ? <div className="h-10 animate-pulse rounded-lg bg-panel-2/60" /> : (
-            <div className="relative">
-              <MapPin className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-atenuado" />
-              <select id="departamentoId" className={cn('campo pl-9', errores.area && 'border-red-500/60')} value={watch('departamentoId') ?? ''}
-                onChange={(e) => setValue('departamentoId', e.target.value || null, { shouldDirty: true })}>
-                <option value="">{areas.length ? 'Selecciona el área…' : 'No hay áreas registradas'}</option>
-                {areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
-              </select>
-            </div>
-          )}
-          <Error mensaje={errores.area} />
-        </div>
+      <div>
+        <label className="etiqueta" htmlFor="departamentoId">Área / departamento *</label>
+        {areas === null ? <div className="h-10 animate-pulse rounded-lg bg-panel-2/60" /> : (
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-atenuado" />
+            <select id="departamentoId" className={cn('campo pl-9', errores.area && 'border-red-500/60')} value={watch('departamentoId') ?? ''}
+              onChange={(e) => setValue('departamentoId', e.target.value || null, { shouldDirty: true })}>
+              <option value="">{areas.length ? 'Selecciona el área…' : 'No hay áreas registradas'}</option>
+              {areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+            </select>
+          </div>
+        )}
+        <Error mensaje={errores.area} />
       </div>
       <div>
         <label className="etiqueta" htmlFor="descripcion">Descripción detallada *</label>
@@ -213,7 +184,6 @@ function PasoRevision({ valores, aplicacion, area, archivos }: { valores: Formul
     <dl>
       {fila('Título', valores.titulo)}
       {fila('Tipo', ETIQUETA_TIPO[valores.tipo])}
-      {fila('Empresa', valores.empresaNombre)}
       {fila('Área / departamento', area?.nombre)}
       {fila('Aplicación', aplicacion?.nombre)}
       {fila('Prioridad sugerida', <InsigniaPrioridad prioridad={valores.prioridad} />)}
@@ -239,14 +209,7 @@ export function AsistenteNuevaSolicitud() {
   const [archivos, setArchivos] = useState<File[]>([]);
   const [errorAplicacion, setErrorAplicacion] = useState<string | undefined>();
   const [areas, setAreas] = useState<AreaVista[] | null>(null);
-  const [empresas, setEmpresas] = useState<{ datos: ItemCatalogo[]; error?: string } | null>(null);
-  const [errores, setErrores] = useState<{ area?: string; empresa?: string }>({});
-  const servidor = modoDemo ? null : servidorElegido();
-  const intranetObligatoria = useIntranetObligatoria();
-  const cargarEmpresas = () => {
-    setEmpresas(null);
-    obtenerEmpresas(modoDemo).then(setEmpresas).catch((e) => setEmpresas({ datos: [], error: (e as Error).message }));
-  };
+  const [errores, setErrores] = useState<{ area?: string }>({});
   const actor = useActor();
   const router = useRouter();
   const params = useSearchParams();
@@ -261,15 +224,12 @@ export function AsistenteNuevaSolicitud() {
   // Catálogo de aplicaciones (se guarda en el navegador para crear solicitudes sin conexión)
   useEffect(() => { obtenerAplicaciones(modoDemo).then(setAplicaciones).catch(() => setAplicaciones([])); }, [modoDemo]);
   useEffect(() => { if (aplicacionId) setErrorAplicacion(undefined); }, [aplicacionId]);
-  // Áreas (Configuración → Áreas) y empresas de la intranet
+  // Áreas (Configuración → Áreas)
   useEffect(() => {
     obtenerAreas(modoDemo).then(setAreas).catch(() => setAreas([]));
-    cargarEmpresas();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modoDemo]);
   const departamentoId = form.watch('departamentoId');
-  const empresaId = form.watch('empresaId');
-  useEffect(() => { setErrores((e) => ({ ...e, ...(departamentoId ? { area: undefined } : {}), ...(empresaId ? { empresa: undefined } : {}) })); }, [departamentoId, empresaId]);
+  useEffect(() => { if (departamentoId) setErrores({}); }, [departamentoId]);
   const tipoActual = form.watch('tipo');
   const pasos = pasosPara(tipoActual);
   const ultimo = paso >= pasos.length - 1;
@@ -314,17 +274,11 @@ export function AsistenteNuevaSolicitud() {
     return !falta;
   };
 
-  /** Empresa y área obligatorias. */
+  /** Área obligatoria. */
   const validarOrganizacion = () => {
-    const e = {
-      area: form.getValues('departamentoId') ? undefined : 'Selecciona el área o departamento',
-      // Con INTRANET_OBLIGATORIA=false (temporal) la empresa solo se exige si la lista cargó
-      empresa: form.getValues('empresaId') ? undefined
-        : empresas?.datos.length ? 'Selecciona la empresa'
-        : intranetObligatoria === false ? undefined : 'Sin la lista de empresas no se puede grabar: pulsa Reintentar',
-    };
+    const e = { area: form.getValues('departamentoId') ? undefined : 'Selecciona el área o departamento' };
     setErrores(e);
-    return !e.area && !e.empresa;
+    return !e.area;
   };
 
   const siguiente = async () => {
@@ -334,7 +288,7 @@ export function AsistenteNuevaSolicitud() {
 
   const guardar = (enviar: boolean) => form.handleSubmit(async (v) => {
     if (!validarAplicacion()) { setPaso(0); toast.error('Selecciona la aplicación'); return; }
-    if (!validarOrganizacion()) { setPaso(0); toast.error('Completa la empresa y el área'); return; }
+    if (!validarOrganizacion()) { setPaso(0); toast.error('Selecciona el área o departamento'); return; }
     setEnviando(true);
     try {
       // El orden se renumera aquí para que quede consecutivo aunque se hayan quitado criterios
@@ -344,10 +298,7 @@ export function AsistenteNuevaSolicitud() {
       const id = await crearSolicitud(
         { ...(v as NuevaSolicitud), aplicacionId: app?.id ?? null, criterios, enviar, ...(proyecto ? { proyectoId: proyecto.id } : {}),
           // El modo demo usa áreas de ejemplo (sin UUID): no se envían al servidor
-          departamentoId: modoDemo ? null : v.departamentoId ?? null,
-          // Servidor de conexión de la sesión: la empresa (y por tanto la solicitud) pertenece a él
-          servidorIp: servidor?.ip ?? null, servidorNombre: servidor?.nombre ?? null,
-          servidorPuerto: servidor?.puerto ?? null, servidorBd: servidor?.baseDatos ?? null },
+          departamentoId: modoDemo ? null : v.departamentoId ?? null },
         actor, proyecto ?? undefined, app, area);
       if (proyecto && modoDemo) await proyectosDemo.vincular(proyecto.id, [id], []).catch(() => undefined);
       // Los adjuntos esperan en el navegador y se suben en cuanto la solicitud llega al servidor
@@ -394,8 +345,7 @@ export function AsistenteNuevaSolicitud() {
         <h2 className="mb-5 text-lg font-semibold">{pasos[paso]!.titulo}</h2>
         <form onSubmit={(e) => e.preventDefault()} noValidate>
           {paso === 0 && <PasoInformacion form={form} aplicaciones={aplicaciones} archivos={archivos} setArchivos={setArchivos} errorAplicacion={errorAplicacion}
-            areas={areas} empresas={empresas} errores={errores} servidor={servidor?.nombre ?? null} recargarEmpresas={cargarEmpresas}
-            empresaObligatoria={intranetObligatoria !== false || !!empresas?.datos.length} />}
+            areas={areas} errores={errores} />}
           {paso === 1 && pasos.length > 1 && <PasoDetalle form={form} />}
           {paso === 2 && pasos.length > 2 && (
             <PasoRevision valores={form.getValues()} aplicacion={aplicaciones?.find((a) => a.id === aplicacionId)}

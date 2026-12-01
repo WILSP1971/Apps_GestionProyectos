@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { PROVEEDORES_ACTIVOS, signIn } from '@/auth';
 import { MODO_DEMO } from '@/lib/sesion';
-import { SelectorServidor } from './selector-servidor';
 
 export const metadata: Metadata = { title: 'Iniciar sesión' };
 
@@ -56,8 +55,7 @@ export default async function PaginaLogin({ searchParams }: { searchParams: Prom
           )}
 
           <div className="mt-6">
-            <SelectorServidor requerido={!MODO_DEMO}>
-            {PROVEEDORES_ACTIVOS.map((p) => (
+                        {PROVEEDORES_ACTIVOS.map((p) => (
               <form key={p.id} action={async () => { 'use server'; await signIn(p.id, { redirectTo: destino }); }}>
                 <button className="flex h-11 w-full items-center justify-center gap-3 rounded-lg border border-borde-fuerte bg-panel-2 text-sm font-medium transition hover:border-primario/60">
                   {ICONOS[p.id]} Continuar con {p.nombre}
@@ -78,7 +76,6 @@ export default async function PaginaLogin({ searchParams }: { searchParams: Prom
                 </button>
               </form>
             )}
-            </SelectorServidor>
           </div>
 
           <p className="mt-8 flex items-center gap-2 text-xs text-atenuado">

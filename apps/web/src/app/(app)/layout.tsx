@@ -1,7 +1,6 @@
 import { BarraLateral } from '@/componentes/layout/barra-lateral';
 import { BarraSuperior } from '@/componentes/layout/barra-superior';
 import { Proveedores } from '@/componentes/layout/proveedores';
-import { GuardaServidor } from '@/componentes/layout/servidor-conexion';
 import { AvisosEnLinea } from '@/modulos/notificaciones/ui/avisos-en-linea';
 import { MODO_DEMO, obtenerUsuarioSesion } from '@/lib/sesion';
 
@@ -23,8 +22,6 @@ export default async function LayoutAplicacion({ children }: { children: React.R
       </div>
       {/* Avisos modales: gestión → "Recibiste una solicitud nueva"; ingeniero → "Recibiste una nueva asignación" */}
       <AvisosEnLinea />
-      {/* Sin servidor de conexión elegido no se usa la aplicación */}
-      <GuardaServidor modoDemo={MODO_DEMO} />
     </Proveedores>
   );
 }

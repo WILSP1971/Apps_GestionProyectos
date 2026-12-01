@@ -68,14 +68,6 @@ export const esquemaNuevaSolicitud = z.object({
   criterios: z.array(esquemaCriterio).default([]),
   /** Área o departamento de la solicitud (catálogo de Configuración → Áreas). Sin valor: el del solicitante. */
   departamentoId: z.string().uuid().optional().nullable(),
-  /** Empresa elegida del catálogo de la intranet (código y nombre tal como los devuelve la API) */
-  empresaId: z.string().trim().max(60).optional().nullable(),
-  empresaNombre: z.string().trim().max(200).optional().nullable(),
-  /** Servidor de conexión de la sesión (al que pertenece la empresa) */
-  servidorIp: z.string().trim().max(60).optional().nullable(),
-  servidorNombre: z.string().trim().max(120).optional().nullable(),
-  servidorPuerto: z.number().int().positive().max(65535).optional().nullable(),
-  servidorBd: z.string().trim().max(120).optional().nullable(),
   enviar: z.boolean().default(false),
 });
 export type NuevaSolicitud = z.infer<typeof esquemaNuevaSolicitud>;

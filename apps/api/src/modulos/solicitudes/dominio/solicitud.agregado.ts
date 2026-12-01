@@ -29,14 +29,6 @@ export interface PropsSolicitud {
   proyectoId?: string | null;
   /** Aplicación de software del catálogo (por tipo de requerimiento) */
   aplicacionId?: string | null;
-  /** Empresa del catálogo de la intranet (solo se guarda al crear) */
-  empresaId?: string | null;
-  empresaNombre?: string | null;
-  /** Servidor de conexión de la sesión (al que pertenece la empresa) */
-  servidorIp?: string | null;
-  servidorNombre?: string | null;
-  servidorPuerto?: number | null;
-  servidorBd?: string | null;
   fechaDeseada?: string | null; // AAAA-MM-DD (fecha sugerida de entrega)
   criterios: CriterioAceptacion[];
   tecnologias: string[];

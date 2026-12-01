@@ -72,8 +72,6 @@ export async function crearSolicitud(
     avancePct: 0,
     departamento: area?.nombre ?? actor.departamento,
     departamentoColor: area?.colorHex,
-    empresaNombre: v.empresaNombre ?? null,
-    servidorNombre: v.servidorNombre ?? null,
     proyectoId: v.proyectoId ?? null,
     proyectoCodigo: v.proyectoId ? proyecto?.codigo ?? null : null,
     proyectoNombre: v.proyectoId ? proyecto?.nombre ?? null : null,
