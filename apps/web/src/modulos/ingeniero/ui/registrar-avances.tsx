@@ -7,7 +7,7 @@ import {
   ListChecks, Plus, RefreshCw, Search, WifiOff, X,
 } from 'lucide-react';
 import {
-  avancePonderado, calcularFrentes, ETIQUETA_TIPO_EVALUACION, type ContextoEvaluacion, type EstadoTarea, type FrenteAvance,
+  avancePonderado, calcularFrentes, ESTADOS_EQUIPO_CERRADO, ETIQUETA_TIPO_EVALUACION, type ContextoEvaluacion, type EstadoTarea, type FrenteAvance,
   type MiActividad, type MiTarea,
 } from '@sierraflow/contratos';
 import { cn } from '@/lib/utils';
@@ -55,6 +55,8 @@ export function RegistrarAvances() {
   const [contexto, setContexto] = useState<ContextoEvaluacion | null>(null);
   const buscador = useRef<HTMLInputElement>(null);
   const pestanaElegida = useRef(false);
+  // Motivo por el que "Nueva tarea" está deshabilitada en el ámbito elegido (null = habilitada)
+  const sinNuevaTarea = useRef<string | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -84,7 +86,7 @@ export function RegistrarAvances() {
     const tecla = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (abierta || creando || e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable) return;
-      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setCreando(true); }
+      if ((e.key === 'n' || e.key === 'N') && !sinNuevaTarea.current) { e.preventDefault(); setCreando(true); }
       if (e.key === '/') { e.preventDefault(); buscador.current?.focus(); }
     };
     window.addEventListener('keydown', tecla);
@@ -139,6 +141,14 @@ export function RegistrarAvances() {
   const horasSemana = actividad.horasPorDia.slice(-7).reduce((a, d) => a + d.horas, 0);
   const ambitoActual = ambitos.find((a) => a.clave === ambito);
   const esSolicitud = ambito.startsWith('s:');
+  // Sin tareas nuevas: la solicitud elegida está en validación o cerrada, o todas sus tareas ya están completadas
+  const motivoSinNueva = ambito === 'todo' ? null
+    : esSolicitud && contexto && ESTADOS_EQUIPO_CERRADO.includes(contexto.solicitud.estado)
+      ? (contexto.solicitud.estado === 'CERRADA' ? 'La solicitud está cerrada: ya no se crean tareas' : 'La solicitud está en validación: ya no se crean tareas')
+      : delAmbito.length > 0 && delAmbito.every((t) => t.estado === 'COMPLETADA')
+        ? 'Las tareas de esta solicitud ya están completadas'
+        : null;
+  sinNuevaTarea.current = motivoSinNueva;
   const elegirPestana = (e: EstadoTarea) => { setSoloVencidas(false); setPestana(e); };
 
   return (
@@ -202,7 +212,7 @@ export function RegistrarAvances() {
             );
           })}
         </div>
-        <Boton onClick={() => setCreando(true)} title="Nueva tarea (N)" className="w-full sm:w-auto">
+        <Boton onClick={() => setCreando(true)} disabled={!!motivoSinNueva} title={motivoSinNueva ?? 'Nueva tarea (N)'} className="w-full sm:w-auto">
           <Plus className="size-4" />Nueva tarea<kbd className="ml-1 hidden rounded border border-slate-950/30 px-1 text-[10px] sm:inline">N</kbd>
         </Boton>
       </div>
@@ -290,8 +300,10 @@ export function RegistrarAvances() {
                     : soloVencidas ? 'No tienes tareas vencidas'
                       : `Sin tareas ${PESTANAS.find((p) => p.estado === pestana)!.etiqueta.toLowerCase()}`}
                 </p>
-                <p className="mt-1 text-sm text-atenuado">Las tareas te las asigna el líder, o puedes proponer una con{' '}
-                  <button type="button" className="text-teal-200 hover:underline" onClick={() => setCreando(true)}>Nueva tarea</button>.</p>
+                {!motivoSinNueva && (
+                  <p className="mt-1 text-sm text-atenuado">Las tareas te las asigna el líder, o puedes proponer una con{' '}
+                    <button type="button" className="text-teal-200 hover:underline" onClick={() => setCreando(true)}>Nueva tarea</button>.</p>
+                )}
               </div>
             )}
           </Tarjeta>
