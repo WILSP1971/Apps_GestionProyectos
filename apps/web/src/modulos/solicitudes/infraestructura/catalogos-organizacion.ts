@@ -1,4 +1,4 @@
-import { codigoDesdeNombre, type AreaVista, type ItemCatalogo, type NuevaArea } from '@sierraflow/contratos';
+import { codigoDesdeNombre, type AreaVista, type ItemCatalogo, type NuevaArea, type ServidorConexion } from '@sierraflow/contratos';
 import { apiFetch } from '@/lib/api';
 import { dbLocal } from '@/lib/offline/db';
 import { nuevoId } from '@/lib/utils';
@@ -10,15 +10,24 @@ const AREAS_DEMO: AreaVista[] = ['Admisiones', 'Calidad', 'Financiera', 'Contabi
 }));
 const EMPRESAS_DEMO: ItemCatalogo[] = [{ id: '1', nombre: 'Empresa de prueba 1' }, { id: '2', nombre: 'Empresa de prueba 2' }];
 
-/** Servidor de conexión elegido al iniciar sesión (se guarda en el navegador). */
+/**
+ * Servidor de conexión elegido al iniciar sesión (variable de sesión: IpConexion, PortConexion, BdConexion).
+ * Se guarda en el navegador y se borra al cerrar sesión; sin él no se entra a la aplicación.
+ */
 export const CLAVE_SERVIDOR = 'sierraflow.servidor';
-export function servidorElegido(): ItemCatalogo | null {
-  try { return JSON.parse(localStorage.getItem(CLAVE_SERVIDOR) ?? 'null') as ItemCatalogo | null; } catch { return null; }
-}
-export function guardarServidor(s: ItemCatalogo | null) {
+export const EVENTO_SERVIDOR = 'sierraflow:servidor';
+export function servidorElegido(): ServidorConexion | null {
   try {
+    const s = JSON.parse(localStorage.getItem(CLAVE_SERVIDOR) ?? 'null') as Partial<ServidorConexion> | null;
+    return s?.ip ? { ip: s.ip, nombre: s.nombre ?? s.ip, puerto: s.puerto ?? null, baseDatos: s.baseDatos ?? null } : null;
+  } catch { return null; }
+}
+export function guardarServidor(item: ItemCatalogo | null) {
+  try {
+    const s: ServidorConexion | null = item ? { ip: item.id, nombre: item.nombre, puerto: item.puerto ?? null, baseDatos: item.baseDatos ?? null } : null;
     if (s) localStorage.setItem(CLAVE_SERVIDOR, JSON.stringify(s)); else localStorage.removeItem(CLAVE_SERVIDOR);
-    document.cookie = `sf_servidor=${encodeURIComponent(s?.id ?? '')}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+    document.cookie = `sf_servidor=${s ? encodeURIComponent(s.ip) : ''}; path=/; max-age=${s ? 60 * 60 * 24 * 30 : 0}; samesite=lax`;
+    window.dispatchEvent(new Event(EVENTO_SERVIDOR));
   } catch { /* sin almacenamiento */ }
 }
 
@@ -43,9 +52,10 @@ export async function obtenerAreas(modoDemo: boolean): Promise<AreaVista[]> {
 /** Empresas de la intranet para el servidor elegido al iniciar sesión. */
 export async function obtenerEmpresas(modoDemo: boolean): Promise<{ datos: ItemCatalogo[]; error?: string }> {
   if (modoDemo) return { datos: EMPRESAS_DEMO };
-  const servidor = servidorElegido();
-  const q = servidor ? `?servidor=${encodeURIComponent(servidor.id)}` : '';
-  return conCopia(`cat:empresas:${servidor?.id ?? ''}`, () => apiFetch<ItemCatalogo[]>(`/catalogos/empresas${q}`), [] as ItemCatalogo[]);
+  const s = servidorElegido();
+  if (!s) return { datos: [], error: 'No hay servidor de conexión' };
+  const q = new URLSearchParams({ ip: s.ip, ...(s.puerto ? { puerto: String(s.puerto) } : {}), ...(s.baseDatos ? { bd: s.baseDatos } : {}) });
+  return conCopia(`cat:empresas:${s.ip}:${s.baseDatos ?? ''}`, () => apiFetch<ItemCatalogo[]>(`/catalogos/empresas?${q}`), [] as ItemCatalogo[]);
 }
 
 /** Configuración → Áreas (ADMIN). */

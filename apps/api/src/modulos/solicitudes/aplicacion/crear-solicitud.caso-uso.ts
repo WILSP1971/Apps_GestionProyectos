@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { NuevaSolicitud } from '@sierraflow/contratos';
 import { ErrorDominio, SinPermiso } from '../../../compartido/dominio/errores';
 import { UsuarioActual } from '../../../compartido/dominio/usuario-actual';
+import { ServicioIntranet } from '../../administracion/infraestructura/servicio-intranet';
 import { db, enTransaccion } from '../../../compartido/infraestructura/base-datos';
 import { Solicitud } from '../dominio/solicitud.agregado';
 import { REPOSITORIO_SOLICITUDES, RepositorioSolicitudes } from '../dominio/solicitud.repositorio';
@@ -12,9 +13,14 @@ export class CrearSolicitudCasoUso {
   constructor(@Inject(REPOSITORIO_SOLICITUDES) private readonly repo: RepositorioSolicitudes) {}
 
   async ejecutar(dto: NuevaSolicitud, usuario: UsuarioActual): Promise<{ id: string; estado: string }> {
-    if (!dto.departamentoId && !usuario.departamentoId) {
-      throw new ErrorDominio('SIN_DEPARTAMENTO', 'Elige el área o departamento de la solicitud');
+    // Obligatorios para grabar: servidor de la sesión, empresa, aplicación y área
+    // (INTRANET_OBLIGATORIA=false, temporal: se permite sin servidor ni empresa mientras la intranet no responde)
+    if (ServicioIntranet.obligatoria()) {
+      if (!dto.servidorIp?.trim()) throw new ErrorDominio('SIN_SERVIDOR', 'No hay servidor de conexión: cierra sesión y elige el servidor al entrar');
+      if (!dto.empresaId?.trim()) throw new ErrorDominio('SIN_EMPRESA', 'Selecciona la empresa de la solicitud');
     }
+    if (!dto.aplicacionId) throw new ErrorDominio('SIN_APLICACION', 'Selecciona la aplicación de la solicitud');
+    if (!dto.departamentoId) throw new ErrorDominio('SIN_DEPARTAMENTO', 'Selecciona el área o departamento de la solicitud');
     return enTransaccion(usuario.id, async () => {
       // Idempotencia básica para clientes offline que reintentan con el mismo UUID
       if (dto.id) {
@@ -33,11 +39,15 @@ export class CrearSolicitudCasoUso {
         tipo: dto.tipo,
         prioridad: dto.prioridad,
         solicitanteId: usuario.id,
-        departamentoId: dto.departamentoId ?? usuario.departamentoId!,
+        departamentoId: dto.departamentoId!,
         proyectoId: dto.proyectoId ?? null,
         aplicacionId: dto.aplicacionId ?? null,
         empresaId: dto.empresaId?.trim() || null,
         empresaNombre: dto.empresaNombre?.trim() || null,
+        servidorIp: dto.servidorIp?.trim() || null,
+        servidorNombre: dto.servidorNombre?.trim() || null,
+        servidorPuerto: dto.servidorPuerto ?? null,
+        servidorBd: dto.servidorBd?.trim() || null,
         fechaDeseada: dto.fechaDeseada || null,
         criterios: dto.criterios,
         tecnologias: dto.tecnologias.length ? dto.tecnologias : tecnologiasApp,

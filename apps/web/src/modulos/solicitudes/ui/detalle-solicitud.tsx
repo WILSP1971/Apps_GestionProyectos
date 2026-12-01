@@ -215,7 +215,9 @@ export function DetalleSolicitud() {
           <div className="space-y-4">
             <Dato etiqueta="Descripción"><p className="whitespace-pre-line">{s.descripcion}</p></Dato>
             <div className="grid gap-4 md:grid-cols-2">
-              <Dato etiqueta="Empresa">{s.empresaNombre}</Dato>
+              <Dato etiqueta="Empresa">
+                {s.empresaNombre ? <>{s.empresaNombre}{s.servidorNombre && <span className="block text-xs text-atenuado">Servidor {s.servidorNombre}</span>}</> : null}
+              </Dato>
               <Dato etiqueta="Área / departamento">{s.departamento}</Dato>
             </div>
             {(s.objetivos || s.justificacion) && (

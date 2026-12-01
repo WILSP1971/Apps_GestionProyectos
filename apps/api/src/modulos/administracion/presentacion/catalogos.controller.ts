@@ -1,4 +1,5 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import type { ConfigIntranet } from '@sierraflow/contratos';
 import { Publico } from '../../../compartido/presentacion/decoradores';
 import { JwtGuard } from '../../identidad/presentacion/jwt.guard';
 import { RepositorioAplicaciones } from '../infraestructura/repositorio-aplicaciones';
@@ -27,6 +28,13 @@ export class CatalogosController {
     return this.areas.listar(true);
   }
 
+  /** Si el servidor de conexión y la empresa son obligatorios (interruptor INTRANET_OBLIGATORIA). */
+  @Publico()
+  @Get('configuracion')
+  configuracion(): ConfigIntranet {
+    return { obligatoria: ServicioIntranet.obligatoria() };
+  }
+
   /** Servidores de conexión de la intranet: se eligen en la pantalla de inicio de sesión (sin sesión todavía). */
   @Publico()
   @Get('servidores')
@@ -34,9 +42,10 @@ export class CatalogosController {
     return this.intranet.servidores();
   }
 
-  /** Empresas de la intranet para el servidor elegido al iniciar sesión. */
+  /** Empresas de la intranet para el servidor elegido al iniciar sesión (ip, puerto y base de datos). */
   @Get('empresas')
-  empresas(@Query('servidor') servidor?: string) {
-    return this.intranet.empresas(servidor?.slice(0, 120) || null);
+  empresas(@Query('ip') ip?: string, @Query('puerto') puerto?: string, @Query('bd') bd?: string) {
+    const p = Number(puerto);
+    return this.intranet.empresas({ ip: ip?.slice(0, 60) || null, puerto: Number.isInteger(p) && p > 0 ? p : null, bd: bd?.slice(0, 120) || null });
   }
 }

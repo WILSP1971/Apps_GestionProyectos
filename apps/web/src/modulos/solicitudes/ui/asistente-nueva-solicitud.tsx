@@ -23,7 +23,8 @@ import { SelectorAdjuntos } from '@/modulos/adjuntos/ui/selector-adjuntos';
 import { IconoAdjunto } from '@/modulos/adjuntos/ui/icono-adjunto';
 import { buscarSimilares, crearSolicitud } from '../aplicacion/casos-uso';
 import { obtenerAplicaciones } from '../infraestructura/catalogo-aplicaciones';
-import { obtenerAreas, obtenerEmpresas } from '../infraestructura/catalogos-organizacion';
+import { obtenerAreas, obtenerEmpresas, servidorElegido } from '../infraestructura/catalogos-organizacion';
+import { useIntranetObligatoria } from '@/componentes/layout/servidor-conexion';
 import { InsigniaPrioridad } from './insignias';
 
 type Formulario = z.input<typeof esquemaNuevaSolicitud>;
@@ -79,9 +80,10 @@ function Stepper({ pasos, actual, irA }: { pasos: Paso[]; actual: number; irA: (
   );
 }
 
-function PasoInformacion({ form, aplicaciones, archivos, setArchivos, errorAplicacion, areas, empresas, errores }: {
+function PasoInformacion({ form, aplicaciones, archivos, setArchivos, errorAplicacion, areas, empresas, errores, servidor, recargarEmpresas, empresaObligatoria }: {
   form: Form; aplicaciones: AplicacionVista[] | null; archivos: File[]; setArchivos: (a: File[]) => void; errorAplicacion?: string;
   areas: AreaVista[] | null; empresas: { datos: ItemCatalogo[]; error?: string } | null; errores: { area?: string; empresa?: string };
+  servidor: string | null; recargarEmpresas: () => void; empresaObligatoria: boolean;
 }) {
   const { register, watch, setValue, formState: { errors } } = form;
   const tipo = watch('tipo');
@@ -126,7 +128,9 @@ function PasoInformacion({ form, aplicaciones, archivos, setArchivos, errorAplic
       </div>
       <div className="grid gap-5 md:grid-cols-2">
         <div>
-          <label className="etiqueta" htmlFor="empresaId">Empresa {!!empresas?.datos.length && '*'}</label>
+          <label className="etiqueta" htmlFor="empresaId">
+            Empresa {empresaObligatoria && '*'}{servidor && <span className="ml-1 font-normal normal-case text-atenuado">· servidor {servidor}</span>}
+          </label>
           {empresas === null ? <div className="h-10 animate-pulse rounded-lg bg-panel-2/60" /> : empresas.datos.length ? (
             <div className="relative">
               <Building2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-atenuado" />
@@ -141,9 +145,10 @@ function PasoInformacion({ form, aplicaciones, archivos, setArchivos, errorAplic
               </select>
             </div>
           ) : (
-            <p className="rounded-lg border border-dashed border-amber-500/40 px-3 py-2.5 text-xs text-amber-200">
-              No se pudo cargar la lista de empresas de la intranet{empresas.error ? ` (${empresas.error})` : ''}. Puedes continuar sin elegirla.
-            </p>
+            <div className="flex items-start gap-2 rounded-lg border border-dashed border-amber-500/40 px-3 py-2.5 text-xs text-amber-200">
+              <p className="min-w-0 flex-1">No se pudo cargar la lista de empresas de la intranet{empresas.error ? ` (${empresas.error})` : ''}.</p>
+              <button type="button" onClick={recargarEmpresas} className="shrink-0 rounded-md border border-amber-400/40 px-2 py-0.5 hover:bg-amber-500/10">Reintentar</button>
+            </div>
           )}
           <Error mensaje={errores.empresa} />
         </div>
@@ -229,14 +234,20 @@ export function AsistenteNuevaSolicitud() {
   const [paso, setPaso] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [similares, setSimilares] = useState<Awaited<ReturnType<typeof buscarSimilares>>>([]);
+  const { modoDemo } = useUsuario();
   const [aplicaciones, setAplicaciones] = useState<AplicacionVista[] | null>(null);
   const [archivos, setArchivos] = useState<File[]>([]);
   const [errorAplicacion, setErrorAplicacion] = useState<string | undefined>();
   const [areas, setAreas] = useState<AreaVista[] | null>(null);
   const [empresas, setEmpresas] = useState<{ datos: ItemCatalogo[]; error?: string } | null>(null);
   const [errores, setErrores] = useState<{ area?: string; empresa?: string }>({});
+  const servidor = modoDemo ? null : servidorElegido();
+  const intranetObligatoria = useIntranetObligatoria();
+  const cargarEmpresas = () => {
+    setEmpresas(null);
+    obtenerEmpresas(modoDemo).then(setEmpresas).catch((e) => setEmpresas({ datos: [], error: (e as Error).message }));
+  };
   const actor = useActor();
-  const { modoDemo } = useUsuario();
   const router = useRouter();
   const params = useSearchParams();
   // Regla 2: creada desde un proyecto (/solicitudes/nueva?proyecto=<id>&pcodigo=…&pnombre=…)
@@ -253,7 +264,8 @@ export function AsistenteNuevaSolicitud() {
   // Áreas (Configuración → Áreas) y empresas de la intranet
   useEffect(() => {
     obtenerAreas(modoDemo).then(setAreas).catch(() => setAreas([]));
-    obtenerEmpresas(modoDemo).then(setEmpresas).catch((e) => setEmpresas({ datos: [], error: (e as Error).message }));
+    cargarEmpresas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modoDemo]);
   const departamentoId = form.watch('departamentoId');
   const empresaId = form.watch('empresaId');
@@ -294,16 +306,22 @@ export function AsistenteNuevaSolicitud() {
 
   /** Si el tipo tiene aplicaciones en el catálogo, elegir una es obligatorio. */
   const validarAplicacion = () => {
-    const falta = aplicacionesPara(form.getValues('tipo'), aplicaciones ?? []).length > 0 && !form.getValues('aplicacionId');
-    setErrorAplicacion(falta ? 'Selecciona la aplicación sobre la que trata la solicitud' : undefined);
+    // Obligatoria: si el tipo no tiene aplicaciones asignadas, no se puede grabar hasta que el administrador las asigne
+    const hay = aplicacionesPara(form.getValues('tipo'), aplicaciones ?? []).length > 0;
+    const falta = !form.getValues('aplicacionId');
+    setErrorAplicacion(falta ? (hay || aplicaciones === null ? 'Selecciona la aplicación sobre la que trata la solicitud'
+      : 'No hay aplicaciones asignadas a este tipo de requerimiento: pide al administrador que las asigne en Administración → Aplicaciones') : undefined);
     return !falta;
   };
 
-  /** Área obligatoria; empresa obligatoria si la intranet devolvió la lista. */
+  /** Empresa y área obligatorias. */
   const validarOrganizacion = () => {
     const e = {
       area: form.getValues('departamentoId') ? undefined : 'Selecciona el área o departamento',
-      empresa: empresas?.datos.length && !form.getValues('empresaId') ? 'Selecciona la empresa' : undefined,
+      // Con INTRANET_OBLIGATORIA=false (temporal) la empresa solo se exige si la lista cargó
+      empresa: form.getValues('empresaId') ? undefined
+        : empresas?.datos.length ? 'Selecciona la empresa'
+        : intranetObligatoria === false ? undefined : 'Sin la lista de empresas no se puede grabar: pulsa Reintentar',
     };
     setErrores(e);
     return !e.area && !e.empresa;
@@ -326,7 +344,10 @@ export function AsistenteNuevaSolicitud() {
       const id = await crearSolicitud(
         { ...(v as NuevaSolicitud), aplicacionId: app?.id ?? null, criterios, enviar, ...(proyecto ? { proyectoId: proyecto.id } : {}),
           // El modo demo usa áreas de ejemplo (sin UUID): no se envían al servidor
-          departamentoId: modoDemo ? null : v.departamentoId ?? null },
+          departamentoId: modoDemo ? null : v.departamentoId ?? null,
+          // Servidor de conexión de la sesión: la empresa (y por tanto la solicitud) pertenece a él
+          servidorIp: servidor?.ip ?? null, servidorNombre: servidor?.nombre ?? null,
+          servidorPuerto: servidor?.puerto ?? null, servidorBd: servidor?.baseDatos ?? null },
         actor, proyecto ?? undefined, app, area);
       if (proyecto && modoDemo) await proyectosDemo.vincular(proyecto.id, [id], []).catch(() => undefined);
       // Los adjuntos esperan en el navegador y se suben en cuanto la solicitud llega al servidor
@@ -373,7 +394,8 @@ export function AsistenteNuevaSolicitud() {
         <h2 className="mb-5 text-lg font-semibold">{pasos[paso]!.titulo}</h2>
         <form onSubmit={(e) => e.preventDefault()} noValidate>
           {paso === 0 && <PasoInformacion form={form} aplicaciones={aplicaciones} archivos={archivos} setArchivos={setArchivos} errorAplicacion={errorAplicacion}
-            areas={areas} empresas={empresas} errores={errores} />}
+            areas={areas} empresas={empresas} errores={errores} servidor={servidor?.nombre ?? null} recargarEmpresas={cargarEmpresas}
+            empresaObligatoria={intranetObligatoria !== false || !!empresas?.datos.length} />}
           {paso === 1 && pasos.length > 1 && <PasoDetalle form={form} />}
           {paso === 2 && pasos.length > 2 && (
             <PasoRevision valores={form.getValues()} aplicacion={aplicaciones?.find((a) => a.id === aplicacionId)}

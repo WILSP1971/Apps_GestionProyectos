@@ -28,6 +28,17 @@ export function codigoDesdeNombre(nombre: string): string {
 export interface ItemCatalogo {
   id: string;
   nombre: string;
+  /** Solo servidores de conexión: puerto y base de datos (nunca usuario ni clave) */
+  puerto?: number | null;
+  baseDatos?: string | null;
+}
+
+/** Servidor de conexión elegido al iniciar sesión (variable de sesión del navegador). */
+export interface ServidorConexion {
+  ip: string;
+  nombre: string;
+  puerto: number | null;
+  baseDatos: string | null;
 }
 
 const CLAVES_ID = ['ip_conexion', 'ipconexion', 'ipservidor', 'ip', 'direccionip', 'id', 'codigo', 'cod', 'codigoempresa', 'idempresa', 'idservidor', 'codempresa', 'nit', 'value', 'clave', 'key'];
@@ -71,7 +82,21 @@ export function normalizarCatalogo(respuesta: unknown): ItemCatalogo[] {
     }
     if (!id || !nombre || vistos.has(id)) continue;
     vistos.add(id);
-    salida.push({ id: id.slice(0, 60), nombre: nombre.slice(0, 200) });
+    const item: ItemCatalogo = { id: id.slice(0, 60), nombre: nombre.slice(0, 200) };
+    if (e && typeof e === 'object') {
+      const mapa = new Map(Object.keys(e).map((k) => [k.toLowerCase(), (e as Record<string, unknown>)[k]]));
+      const puerto = ['puerto', 'portconexion', 'port'].map((k) => Number(mapa.get(k))).find((n) => Number.isInteger(n) && n > 0);
+      const bd = ['basedatos', 'bdconexion', 'bd', 'database'].map((k) => mapa.get(k)).find((v) => typeof v === 'string' && v.trim());
+      if (puerto) item.puerto = puerto;
+      if (bd) item.baseDatos = String(bd).trim().slice(0, 120);
+    }
+    salida.push(item);
   }
   return salida;
+}
+
+/** Configuración pública de la integración con la intranet (GET /api/catalogos/configuracion). */
+export interface ConfigIntranet {
+  /** false (INTRANET_OBLIGATORIA=false en el .env): se entra y se crean solicitudes sin servidor ni empresa */
+  obligatoria: boolean;
 }

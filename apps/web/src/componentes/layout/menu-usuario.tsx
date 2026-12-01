@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ChevronDown, Loader2, LogOut, Settings, Users } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Loader2, LogOut, Server, Settings, Users } from 'lucide-react';
 import { cerrarSesionAccion } from '@/app/acciones/sesion';
 import { olvidarToken } from '@/lib/api';
 import { dbLocal, vaciarBaseLocal } from '@/lib/offline/db';
@@ -10,6 +10,7 @@ import { motorSync } from '@/lib/offline/sync/motor-sync';
 import { desactivarPush } from '@/lib/push';
 import { tiempoReal } from '@/lib/tiempo-real';
 import { Avatar } from '@/componentes/ui/primitivos';
+import { guardarServidor, servidorElegido } from '@/modulos/solicitudes/infraestructura/catalogos-organizacion';
 import { useUsuario } from './proveedores';
 import { veConfiguracion } from './perfil';
 
@@ -27,6 +28,8 @@ export function MenuUsuario() {
   const [abierto, setAbierto] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const [pendientes, setPendientes] = useState<number | null>(null);
+  const [servidor, setServidor] = useState<ReturnType<typeof servidorElegido>>(null);
+  useEffect(() => { if (abierto) setServidor(servidorElegido()); }, [abierto]);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,6 +59,7 @@ export function MenuUsuario() {
       await desactivarPush().catch(() => undefined);
       await vaciarBaseLocal();
       olvidarToken();
+      guardarServidor(null); // el servidor de conexión es de la sesión: se vuelve a elegir al entrar
       await cerrarSesionAccion();
     } catch {
       setSaliendo(false);
@@ -89,6 +93,11 @@ export function MenuUsuario() {
                 <span key={r} className="rounded-md bg-primario/15 px-1.5 py-0.5 text-[10px] font-medium text-teal-200">{ETIQUETA_ROL[r] ?? r}</span>
               ))}
             </div>
+            {servidor && (
+              <p className="mt-2 flex items-center gap-1.5 text-[11px] text-atenuado" title={`${servidor.ip}${servidor.puerto ? `:${servidor.puerto}` : ''}${servidor.baseDatos ? ` · ${servidor.baseDatos}` : ''}`}>
+                <Server className="size-3" />Servidor: <span className="text-texto">{servidor.nombre}</span>
+              </p>
+            )}
           </div>
           <div className="py-1">
             {veConfiguracion(rolesVista) && (

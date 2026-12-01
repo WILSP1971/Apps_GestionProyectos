@@ -33,5 +33,6 @@ test('catálogo: servidores de la intranet (sin exponer usuario ni clave)', () =
     { $id: '1', Ip_Conexion: '192.168.16.251', Descripcion: 'Bahia', Puerto: 3306, BaseDatos: 'bd', Usuario: 'x', Clave: 'y' },
     { $id: '2', Ip_Conexion: '192.168.9.252', Descripcion: 'Baru', Puerto: 3306, BaseDatos: 'bd', Usuario: 'x', Clave: 'y' },
   ]);
-  assert.deepEqual(r, [{ id: '192.168.16.251', nombre: 'Bahia' }, { id: '192.168.9.252', nombre: 'Baru' }]);
+  assert.deepEqual(r, [{ id: '192.168.16.251', nombre: 'Bahia', puerto: 3306, baseDatos: 'bd' }, { id: '192.168.9.252', nombre: 'Baru', puerto: 3306, baseDatos: 'bd' }]);
+  assert.ok(!JSON.stringify(r).includes('Clave'));
 });

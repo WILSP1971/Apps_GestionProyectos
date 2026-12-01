@@ -56,7 +56,7 @@ export default async function PaginaLogin({ searchParams }: { searchParams: Prom
           )}
 
           <div className="mt-6">
-            <SelectorServidor>
+            <SelectorServidor requerido={!MODO_DEMO}>
             {PROVEEDORES_ACTIVOS.map((p) => (
               <form key={p.id} action={async () => { 'use server'; await signIn(p.id, { redirectTo: destino }); }}>
                 <button className="flex h-11 w-full items-center justify-center gap-3 rounded-lg border border-borde-fuerte bg-panel-2 text-sm font-medium transition hover:border-primario/60">

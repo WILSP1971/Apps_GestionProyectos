@@ -24,16 +24,31 @@ export class ServicioIntranet {
     return (process.env.INTRANET_API_URL ?? 'https://appsintranet.esculapiosis.com/ApiCampbell/api').replace(/\/+$/, '');
   }
 
+  /** Interruptor temporal: INTRANET_OBLIGATORIA=false permite entrar y crear solicitudes sin servidor ni empresa. */
+  static obligatoria(): boolean {
+    return (process.env.INTRANET_OBLIGATORIA ?? 'true').trim().toLowerCase() !== 'false';
+  }
+
   servidores(): Promise<ItemCatalogo[]> {
     return this.enCache('servidores', async () => normalizarCatalogo(await this.pedir(`${this.base}/Usuarios/obtener-servidores`)));
   }
 
-  empresas(servidor?: string | null): Promise<ItemCatalogo[]> {
-    const ip = servidor || process.env.INTRANET_IP || '192.168.2.235';
+  /**
+   * Empresas del servidor de conexión de la sesión. Los nombres exactos de los parámetros de la intranet
+   * no están documentados: se envían las variantes conocidas (las sobrantes se ignoran del otro lado).
+   */
+  empresas(servidor: { ip?: string | null; puerto?: number | null; bd?: string | null }): Promise<ItemCatalogo[]> {
+    const ip = servidor.ip || process.env.INTRANET_IP || '';
+    if (!ip) throw new ErrorDominio('SIN_SERVIDOR', 'Elige el servidor de conexión para ver sus empresas');
+    const puerto = servidor.puerto ? String(servidor.puerto) : '';
+    const bd = servidor.bd ?? '';
     const url = `${this.base}/Usuarios/obtener-empresas`;
     const metodo = (process.env.INTRANET_EMPRESAS_METODO ?? '').toUpperCase();
-    return this.enCache(`empresas:${ip}`, async () => {
-      const campos = { Ip_Conexion: ip, Username: this.usuario, PassWordUsu: this.clave };
+    return this.enCache(`empresas:${ip}:${puerto}:${bd}`, async () => {
+      const campos: Record<string, string> = {
+        Ip_Conexion: ip, IpConexion: ip, Puerto: puerto, PortConexion: puerto, BaseDatos: bd, BdConexion: bd,
+        Username: this.usuario, PassWordUsu: this.clave, usuario: this.usuario, password: this.clave,
+      };
       const porGet = () => this.pedir(`${url}?${new URLSearchParams(campos)}`);
       const porPost = () => this.pedir(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(campos) });
       if (metodo === 'POST') return normalizarCatalogo(await porPost());

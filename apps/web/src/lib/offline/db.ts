@@ -32,6 +32,8 @@ export interface SolicitudLocal {
   departamentoColor?: string;
   /** Empresa del catálogo de la intranet */
   empresaNombre?: string | null;
+  /** Servidor de conexión al que pertenece la empresa */
+  servidorNombre?: string | null;
   /** Proyecto al que pertenece (null o ausente = solicitud suelta) */
   proyectoId?: string | null;
   proyectoCodigo?: string | null;
