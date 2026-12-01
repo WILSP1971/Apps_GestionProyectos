@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { IdentidadModule } from '../identidad/identidad.module';
 import { CambiarEstadoSolicitudCasoUso } from './aplicacion/cambiar-estado.caso-uso';
+import { CierreAutomatico } from './aplicacion/cierre-automatico';
 import { ConsultasSolicitudes } from './aplicacion/consultas-solicitudes';
 import { ComentarCasoUso } from './aplicacion/comentar.caso-uso';
 import { CrearSolicitudCasoUso } from './aplicacion/crear-solicitud.caso-uso';
@@ -20,6 +21,7 @@ import { SolicitudesController } from './presentacion/solicitudes.controller';
     ConsultasSolicitudes,
     MarcarCriterioCasoUso,
     ComentarCasoUso,
+    CierreAutomatico,
   ],
   // La sincronización offline reutiliza los mismos casos de uso (una sola fuente de reglas)
   exports: [CrearSolicitudCasoUso, CambiarEstadoSolicitudCasoUso, MarcarCriterioCasoUso, ComentarCasoUso],

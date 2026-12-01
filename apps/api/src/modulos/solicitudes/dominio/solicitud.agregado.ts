@@ -29,6 +29,9 @@ export interface PropsSolicitud {
   proyectoId?: string | null;
   /** Aplicación de software del catálogo (por tipo de requerimiento) */
   aplicacionId?: string | null;
+  /** Empresa del catálogo de la intranet (solo se guarda al crear) */
+  empresaId?: string | null;
+  empresaNombre?: string | null;
   fechaDeseada?: string | null; // AAAA-MM-DD (fecha sugerida de entrega)
   criterios: CriterioAceptacion[];
   tecnologias: string[];
@@ -74,7 +77,11 @@ export class Solicitud extends AgregadoRaiz<PropsSolicitud> {
     this.props = nuevas;
   }
 
-  cambiarEstado(hacia: EstadoSolicitud, actor: UsuarioActual, comentario?: string): void {
+  /**
+   * opciones.automatico: transición hecha por el sistema (cierre automático tras 24 h en validación):
+   * se acepta aunque queden criterios sin marcar, porque el solicitante no respondió.
+   */
+  cambiarEstado(hacia: EstadoSolicitud, actor: UsuarioActual, comentario?: string, opciones: { automatico?: boolean } = {}): void {
     const desde = this.props.estado;
     const regla = buscarRegla(desde, hacia);
     if (!regla) {
@@ -91,14 +98,11 @@ export class Solicitud extends AgregadoRaiz<PropsSolicitud> {
     if (regla.requiereComentario && !comentario?.trim()) {
       throw new ErrorDominio('COMENTARIO_REQUERIDO', 'Esta transición requiere un comentario');
     }
-    if (hacia === 'ENVIADA' && this.props.criterios.length === 0) {
-      throw new ErrorDominio('SIN_CRITERIOS', 'Agregue al menos un criterio de aceptación antes de enviar');
-    }
     if (hacia === 'ASIGNADA' && requiereProyecto(this.props.tipo) && !this.props.proyectoId) {
       throw new ErrorDominio('REQUIERE_PROYECTO',
         'Los requerimientos funcionales deben pertenecer a un proyecto antes de asignar el equipo. Agrégalo desde Proyectos → Solicitudes.');
     }
-    if (hacia === 'CERRADA' && this.props.criterios.some((c) => !c.cumplido)) {
+    if (hacia === 'CERRADA' && !opciones.automatico && this.props.criterios.some((c) => !c.cumplido)) {
       throw new ErrorDominio('CRITERIOS_PENDIENTES', 'Todos los criterios de aceptación deben estar cumplidos para cerrar');
     }
 

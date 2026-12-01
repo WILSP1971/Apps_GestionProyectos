@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   calcularFrentes, serieHoras, type ContextoEvaluacion, type CriterioCalificacion, type DetalleTarea, type EstadoSolicitud,
   type EvaluacionVista, type MiActividad, type MiTarea, type OpcionesNuevaTarea, type RegistroAvance, type ResumenEvaluable,
-  type SubtareaVista, type TareaVista,
+  type SubtareaVista, type TareaVista, type TipoSolicitud,
 } from '@sierraflow/contratos';
 import { NoEncontrado, SinPermiso } from '../../../compartido/dominio/errores';
 import { UsuarioActual } from '../../../compartido/dominio/usuario-actual';
@@ -135,8 +135,8 @@ export class ConsultasEvaluacion {
       this.subtareas(tareaId),
       this.bitacora('t.id = $1', [tareaId], 100),
       tarea.solicitudId
-        ? db().query(`SELECT estado::text AS estado FROM gestion.solicitudes WHERE id = $1`, [tarea.solicitudId])
-        : Promise.resolve({ rows: [] as { estado: EstadoSolicitud }[] }),
+        ? db().query(`SELECT estado::text AS estado, tipo::text AS tipo FROM gestion.solicitudes WHERE id = $1`, [tarea.solicitudId])
+        : Promise.resolve({ rows: [] as { estado: EstadoSolicitud; tipo: TipoSolicitud }[] }),
     ]);
     const puede = tarea.editable && (gestor || propia);
     return {
@@ -144,6 +144,7 @@ export class ConsultasEvaluacion {
       subtareas,
       bitacora,
       estadoSolicitud: estado.rows[0]?.estado ?? null,
+      tipoSolicitud: estado.rows[0]?.tipo ?? null,
       permisos: { registrar: puede, checklist: puede },
     };
   }
@@ -204,7 +205,7 @@ export class ConsultasEvaluacion {
            FROM gestion.solicitudes s
            JOIN gestion.asignaciones a ON a.solicitud_id = s.id AND a.activa AND NOT a.eliminado AND a.usuario_id = $1
            LEFT JOIN gestion.proyectos p ON p.id = s.proyecto_id
-          WHERE NOT s.eliminado AND s.estado IN ('ASIGNADA','EN_DESARROLLO','EN_VALIDACION')
+          WHERE NOT s.eliminado AND s.estado IN ('ASIGNADA','EN_DESARROLLO')
          UNION ALL
          SELECT 'PROYECTO', p.id, p.codigo, p.nombre, NULL
            FROM gestion.proyectos p

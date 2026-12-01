@@ -53,10 +53,12 @@ export class PgSolicitudRepositorio implements RepositorioSolicitudes {
     if (s.esNuevo) {
       await db().query(
         `INSERT INTO gestion.solicitudes(id, titulo, descripcion, objetivos, justificacion, tipo, prioridad,
-                                         estado, solicitante_id, departamento_id, proyecto_id, fecha_deseada, aplicacion_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+                                         estado, solicitante_id, departamento_id, proyecto_id, fecha_deseada, aplicacion_id,
+                                         empresa_id, empresa_nombre)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
         [s.id, d.titulo, d.descripcion, d.objetivos, d.justificacion, d.tipo, d.prioridad,
-         d.estado, d.solicitanteId, d.departamentoId, d.proyectoId ?? null, d.fechaDeseada ?? null, d.aplicacionId ?? null],
+         d.estado, d.solicitanteId, d.departamentoId, d.proyectoId ?? null, d.fechaDeseada ?? null, d.aplicacionId ?? null,
+         d.empresaId ?? null, d.empresaNombre ?? null],
       );
     } else {
       // Concurrencia optimista: solo actualiza si nadie más cambió la fila

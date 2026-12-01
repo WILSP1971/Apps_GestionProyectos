@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronLeft, Eye, Loader2, Plus, Trash2, WifiOff } from 'lucide-react';
 import {
-  ESTADOS_CON_TAREAS, ESTADOS_EVALUABLES, ESTADOS_TAREA, ETIQUETA_ESTADO_TAREA, ETIQUETA_ROL_SOLICITUD, ETIQUETA_TIPO_EVALUACION,
+  ESTADOS_CON_TAREAS, ESTADOS_EQUIPO_CERRADO, ESTADOS_EVALUABLES, ESTADOS_TAREA, ETIQUETA_ESTADO_TAREA, ETIQUETA_ROL_SOLICITUD, ETIQUETA_TIPO_EVALUACION,
   letraCalificacion, notaGlobal, TIPOS_EVALUACION,
   type ContextoEvaluacion, type EstadoTarea, type EvaluacionVista, type TareaVista, type TipoEvaluacion,
 } from '@sierraflow/contratos';
@@ -140,8 +140,12 @@ function Tareas({ ctx, fuente, alCambiar }: { ctx: ContextoEvaluacion; fuente: F
 
   return (
     <Tarjeta titulo={`Tareas (${ctx.tareas.length})`} cuerpoClassName="p-0"
-      acciones={ctx.permisos.gestionarTareas && editable && !nueva && (
-        <Boton tamano="sm" variante="secundario" onClick={() => setNueva(true)}><Plus className="size-4" /> Nueva tarea</Boton>
+      acciones={ctx.permisos.gestionarTareas && (ESTADOS_CON_TAREAS.includes(ctx.solicitud.estado) || ctx.solicitud.estado === 'CERRADA') && !nueva && (
+        // En validación o cerrada ya no se crean tareas: el botón queda visible pero deshabilitado
+        <Boton tamano="sm" variante="secundario" onClick={() => setNueva(true)} disabled={!editable || ESTADOS_EQUIPO_CERRADO.includes(ctx.solicitud.estado)}
+          title={ESTADOS_EQUIPO_CERRADO.includes(ctx.solicitud.estado) ? 'La solicitud está en validación o cerrada: ya no se crean tareas' : undefined}>
+          <Plus className="size-4" /> Nueva tarea
+        </Boton>
       )}>
       {nueva && <NuevaTareaForm ctx={ctx} fuente={fuente} alTerminar={async (ok) => { setNueva(false); if (ok) await alCambiar(); }} />}
       {ctx.tareas.length === 0 && !nueva ? (

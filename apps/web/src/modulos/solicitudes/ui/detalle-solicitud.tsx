@@ -6,9 +6,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, ArrowLeft, CalendarDays, Check, CheckCircle2, CloudUpload, FileQuestion, MessageSquare, RotateCcw, Send, UsersRound, X,
+  AlertTriangle, ArrowLeft, CalendarDays, Check, CheckCircle2, ClipboardCheck, CloudUpload, FileQuestion, MessageSquare, RotateCcw, Send, UsersRound, X,
 } from 'lucide-react';
-import { ETIQUETA_ESTADO, ETIQUETA_TIPO, requiereProyecto, transicionesDisponibles, type EstadoSolicitud, type ReglaTransicion } from '@sierraflow/contratos';
+import {
+  ETIQUETA_ESTADO, ETIQUETA_TIPO, HORAS_CIERRE_AUTOMATICO, requiereProyecto, transicionesDisponibles, type EstadoSolicitud, type ReglaTransicion,
+} from '@sierraflow/contratos';
 import { dbLocal, type ConflictoLocal } from '@/lib/offline/db';
 import { AdjuntosSolicitud } from '@/modulos/adjuntos/ui/adjuntos-solicitud';
 import { cn, fecha, fechaHora, haceTiempo } from '@/lib/utils';
@@ -202,6 +204,8 @@ export function DetalleSolicitud() {
       <AvisosSincronizacion id={s.id} errorSync={s.errorSync} />
 
       {/* 2 · Línea de vida */}
+      {s.estado === 'EN_VALIDACION' && <AvisoValidacion historial={s.historial} esSolicitante={s.solicitanteId === actor.id} />}
+
       <LineaDeVida estado={s.estado} />
 
       <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
@@ -211,9 +215,15 @@ export function DetalleSolicitud() {
           <div className="space-y-4">
             <Dato etiqueta="Descripción"><p className="whitespace-pre-line">{s.descripcion}</p></Dato>
             <div className="grid gap-4 md:grid-cols-2">
-              <Dato etiqueta="Objetivos">{s.objetivos}</Dato>
-              <Dato etiqueta="Justificación">{s.justificacion}</Dato>
+              <Dato etiqueta="Empresa">{s.empresaNombre}</Dato>
+              <Dato etiqueta="Área / departamento">{s.departamento}</Dato>
             </div>
+            {(s.objetivos || s.justificacion) && (
+              <div className="grid gap-4 md:grid-cols-2">
+                {s.objetivos && <Dato etiqueta="Objetivos">{s.objetivos}</Dato>}
+                {s.justificacion && <Dato etiqueta="Justificación">{s.justificacion}</Dato>}
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <Dato etiqueta="Aplicación">
                 {s.aplicacionNombre || s.tecnologias.length ? (
@@ -316,6 +326,25 @@ export function DetalleSolicitud() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** En validación: recuerda al solicitante que debe cerrarla y cuánto falta para el cierre automático. */
+function AvisoValidacion({ historial, esSolicitante }: { historial: { estadoNuevo: string; fecha: string }[]; esSolicitante: boolean }) {
+  const entrada = [...historial].reverse().find((h) => h.estadoNuevo === 'EN_VALIDACION');
+  const restante = entrada ? Math.ceil((new Date(entrada.fecha).getTime() + HORAS_CIERRE_AUTOMATICO * 3_600_000 - Date.now()) / 3_600_000) : null;
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-sm text-violet-100" role="status">
+      <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-violet-300" />
+      <p>
+        {esSolicitante ? <>Revisa que tu solicitud haya quedado resuelta y pulsa <b>Aceptar y cerrar</b>; si algo falta, usa <b>Regresar a desarrollo</b>.</>
+          : <>La solicitud espera la validación del solicitante.</>}
+        {' '}
+        {restante != null && (restante > 0
+          ? <span className="text-violet-200/80">Se cerrará automáticamente en {restante} h si no hay respuesta.</span>
+          : <span className="text-violet-200/80">Se cerrará automáticamente en los próximos minutos.</span>)}
+      </p>
     </div>
   );
 }

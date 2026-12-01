@@ -25,6 +25,18 @@ export const DESCRIPCION_TIPO: Record<TipoSolicitud, string> = {
 export const TIPOS_REQUIEREN_PROYECTO: readonly TipoSolicitud[] = ['NUEVO'];
 export const requiereProyecto = (tipo: TipoSolicitud) => TIPOS_REQUIEREN_PROYECTO.includes(tipo);
 
+/**
+ * Incidentes (mesa de ayuda): se registran en un solo paso; al asignarlos se crea su tarea automáticamente;
+ * al completar la tarea pasan solos a validación y, si el solicitante no responde, se cierran a las 24 h.
+ */
+export const esIncidente = (tipo: TipoSolicitud | null | undefined) => tipo === 'INCIDENTE';
+/** Nota mínima (caracteres) para completar la tarea de un incidente: describe la solución aplicada. */
+export const NOTA_MINIMA_INCIDENTE = 8;
+/** Horas en validación sin respuesta del solicitante antes del cierre automático (valor por defecto). */
+export const HORAS_CIERRE_AUTOMATICO = 24;
+/** En validación o cerrada ya no se agregan ingenieros ni tareas. */
+export const ESTADOS_EQUIPO_CERRADO: readonly string[] = ['EN_VALIDACION', 'CERRADA'];
+
 export const ETIQUETA_PRIORIDAD: Record<Prioridad, string> = {
   BAJA: 'Baja', MEDIA: 'Media', ALTA: 'Alta', CRITICA: 'Crítica',
 };
@@ -52,7 +64,13 @@ export const esquemaNuevaSolicitud = z.object({
   /** Fecha sugerida de entrega */
   fechaDeseada: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').optional().or(z.literal('')),
   tecnologias: z.array(z.string()).default([]),
-  criterios: z.array(esquemaCriterio).min(1, 'Agrega al menos un criterio de aceptación'),
+  /** Opcionales: el asistente ya no pide criterios (el líder puede verificarlos en desarrollo si existen) */
+  criterios: z.array(esquemaCriterio).default([]),
+  /** Área o departamento de la solicitud (catálogo de Configuración → Áreas). Sin valor: el del solicitante. */
+  departamentoId: z.string().uuid().optional().nullable(),
+  /** Empresa elegida del catálogo de la intranet (código y nombre tal como los devuelve la API) */
+  empresaId: z.string().trim().max(60).optional().nullable(),
+  empresaNombre: z.string().trim().max(200).optional().nullable(),
   enviar: z.boolean().default(false),
 });
 export type NuevaSolicitud = z.infer<typeof esquemaNuevaSolicitud>;

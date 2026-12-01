@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import {
-  esquemaAplicacion, esquemaCambioUsuario, esquemaNuevoUsuario, type CambioUsuario, type NuevaAplicacion, type NuevoUsuario,
+  esquemaAplicacion, esquemaArea, esquemaCambioUsuario, esquemaNuevoUsuario, type CambioUsuario, type NuevaAplicacion, type NuevaArea,
+  type NuevoUsuario,
 } from '@sierraflow/contratos';
 import { ErrorDominio, NoEncontrado } from '../../../compartido/dominio/errores';
 import { UsuarioActual } from '../../../compartido/dominio/usuario-actual';
@@ -11,13 +12,34 @@ import { JwtGuard } from '../../identidad/presentacion/jwt.guard';
 import { RolesGuard } from '../../identidad/presentacion/roles.guard';
 import { RepositorioAdmin } from '../infraestructura/repositorio-admin';
 import { RepositorioAplicaciones } from '../infraestructura/repositorio-aplicaciones';
+import { RepositorioAreas } from '../infraestructura/repositorio-areas';
 
 /** Administración de usuarios: roles, departamento, grupos de trabajo, tecnologías y capacidad. */
 @Controller('admin')
 @UseGuards(JwtGuard, RolesGuard)
 @Roles('ADMIN')
 export class AdminController {
-  constructor(private readonly repo: RepositorioAdmin, private readonly aplicaciones: RepositorioAplicaciones) {}
+  constructor(
+    private readonly repo: RepositorioAdmin,
+    private readonly aplicaciones: RepositorioAplicaciones,
+    private readonly areas: RepositorioAreas,
+  ) {}
+
+  // ---------------------------------------------------------------- áreas / departamentos
+  @Get('areas')
+  listarAreas() {
+    return this.areas.listar(false);
+  }
+
+  @Post('areas')
+  crearArea(@Body(new ZodPipe(esquemaArea)) dto: NuevaArea, @Usuario() u: UsuarioActual) {
+    return enTransaccion(u.id, () => this.areas.crear(dto));
+  }
+
+  @Patch('areas/:id')
+  actualizarArea(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(esquemaArea)) dto: NuevaArea, @Usuario() u: UsuarioActual) {
+    return enTransaccion(u.id, () => this.areas.actualizar(id, dto));
+  }
 
   // ---------------------------------------------------------------- catálogo de aplicaciones
   @Get('aplicaciones')

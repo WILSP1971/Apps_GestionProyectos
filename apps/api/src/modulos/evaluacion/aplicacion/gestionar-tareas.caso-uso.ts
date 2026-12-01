@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  ESTADOS_CON_TAREAS, esquemaRegistroAvance, type CambioSubtarea, type CambioTarea, type DetalleTarea, type EstadoSolicitud,
+  ESTADOS_CON_TAREAS, esquemaRegistroAvance, NOTA_MINIMA_INCIDENTE, type CambioSubtarea, type CambioTarea, type DetalleTarea, type EstadoSolicitud,
   type EstadoTarea, type NuevaSubtarea, type NuevaTarea, type RegistroAvanceNuevo, type SubtareaVista, type TareaVista,
 } from '@sierraflow/contratos';
 import { ConflictoConcurrencia, ErrorDominio, NoEncontrado, SinPermiso } from '../../../compartido/dominio/errores';
@@ -9,6 +9,9 @@ import { db, enTransaccion } from '../../../compartido/infraestructura/base-dato
 import { publicarEnOutbox } from '../../../compartido/infraestructura/outbox';
 import { REPOSITORIO_SOLICITUDES, RepositorioSolicitudes } from '../../solicitudes/dominio/solicitud.repositorio';
 import { ConsultasEvaluacion, esGestor } from '../infraestructura/consultas-evaluacion';
+
+/** Transiciones automáticas (incidentes): el actor queda registrado, con el permiso de líder para el paso. */
+const comoSistema = (u: UsuarioActual): UsuarioActual => ({ ...u, roles: [...new Set([...u.roles, 'LIDER' as const])] });
 
 function validarFechas(inicio: string | null | undefined, fin: string | null | undefined) {
   if (inicio && fin && fin < inicio) throw new ErrorDominio('FECHAS_INVALIDAS', 'La entrega no puede ser anterior al inicio de la tarea');
@@ -38,7 +41,9 @@ export class GestionarTareasCasoUso {
    */
   async crear(solicitudId: string, dto: NuevaTarea, u: UsuarioActual): Promise<TareaVista> {
     return enTransaccion(u.id, async () => {
-      await this.validarSolicitud(solicitudId);
+      if ((await this.validarSolicitud(solicitudId)) === 'EN_VALIDACION') {
+        throw new ErrorDominio('ESTADO_INVALIDO', 'La solicitud está en validación: ya no se crean tareas nuevas');
+      }
       if (!esGestor(u)) {
         if (!(await this.consultas.estaEnEquipo(solicitudId, u.id))) throw new SinPermiso('Solo puedes crear tareas en solicitudes de tu equipo');
         dto = { ...dto, responsableId: u.id };
@@ -89,6 +94,14 @@ export class GestionarTareasCasoUso {
         if (otros.length) throw new SinPermiso('Solo puedes cambiar el estado, el avance y las horas reales de tu tarea');
       }
       const estadoSolicitud = actual.solicitudId ? await this.validarSolicitud(actual.solicitudId) : null;
+      if (actual.solicitudId && dto.estado && dto.estado !== actual.estado && (await this.esIncidente(actual.solicitudId))) {
+        if (dto.estado === 'COMPLETADA') {
+          throw new ErrorDominio('NOTA_REQUERIDA', 'Para completar un incidente abre "Ver detalle" y registra el avance con la nota de la solución');
+        }
+        if (dto.estado === 'PENDIENTE' || dto.estado === 'BLOQUEADA') {
+          throw new ErrorDominio('ESTADO_INVALIDO', 'La tarea de un incidente asignado solo puede estar en progreso o completada');
+        }
+      }
       if (actual.proyectoId) await this.validarProyecto(actual.proyectoId);
       validarFechas(dto.fechaInicio === undefined ? actual.fechaInicio : dto.fechaInicio,
         dto.fechaFinPlan === undefined ? actual.fechaFinPlan : dto.fechaFinPlan);
@@ -135,6 +148,13 @@ export class GestionarTareasCasoUso {
       const actual = await this.tareaEditable(tareaId, u);
       if (actual.version !== dto.version) throw new ConflictoConcurrencia('Tarea', tareaId);
       const estadoSolicitud = actual.solicitudId ? await this.validarSolicitud(actual.solicitudId) : null;
+      const incidente = actual.solicitudId ? await this.esIncidente(actual.solicitudId) : false;
+      if (incidente && dto.estado === 'COMPLETADA' && actual.estado !== 'COMPLETADA' && (dto.nota?.trim().length ?? 0) < NOTA_MINIMA_INCIDENTE) {
+        throw new ErrorDominio('NOTA_REQUERIDA', `Para completar un incidente describe la solución en la nota del avance (mínimo ${NOTA_MINIMA_INCIDENTE} caracteres)`);
+      }
+      if (incidente && dto.estado !== actual.estado && (dto.estado === 'PENDIENTE' || dto.estado === 'BLOQUEADA')) {
+        throw new ErrorDominio('ESTADO_INVALIDO', 'La tarea de un incidente asignado solo puede estar en progreso o completada');
+      }
       if (dto.fechaTrabajo) {
         const { rows: [f] } = await db().query(`SELECT $1::date > current_date AS futura, $1::date < current_date - 14 AS vieja`, [dto.fechaTrabajo]);
         if (f.futura || f.vieja) throw new ErrorDominio('FECHA_INVALIDA', 'La fecha de trabajo debe estar entre hoy y hace 14 días');
@@ -154,7 +174,11 @@ export class GestionarTareasCasoUso {
         nota: dto.nota || null, evidenciaUrl: dto.evidenciaUrl || null,
       });
       if (actual.solicitudId && estadoSolicitud === 'ASIGNADA' && (nueva.avancePct > 0 || nueva.estado !== 'PENDIENTE')) {
-        await this.iniciarDesarrollo(actual.solicitudId, u);
+        await this.iniciarDesarrollo(actual.solicitudId, incidente ? comoSistema(u) : u);
+      }
+      // Incidente resuelto: al completar su(s) tarea(s) pasa solo a validación del solicitante
+      if (incidente && nueva.estado === 'COMPLETADA' && actual.estado !== 'COMPLETADA') {
+        await this.entregarAValidacion(actual.solicitudId!, u);
       }
     });
     return { ...(await this.consultas.detalleTarea(tareaId, u)), registroId };
@@ -300,6 +324,26 @@ export class GestionarTareasCasoUso {
   }
 
   /** Primer avance real: ASIGNADA → EN_DESARROLLO (si el rol de quien actualiza lo permite). */
+  private async esIncidente(solicitudId: string): Promise<boolean> {
+    const { rows: [s] } = await db().query(`SELECT tipo::text = 'INCIDENTE' AS es FROM gestion.solicitudes WHERE id = $1`, [solicitudId]);
+    return !!s?.es;
+  }
+
+  /** Pasa la solicitud a EN_VALIDACION si todas sus tareas están completadas (pasando por EN_DESARROLLO si hace falta). */
+  private async entregarAValidacion(solicitudId: string, u: UsuarioActual) {
+    const { rows: [p] } = await db().query(
+      `SELECT count(*) FILTER (WHERE estado <> 'COMPLETADA')::int AS pendientes FROM gestion.tareas WHERE solicitud_id = $1 AND NOT eliminado`,
+      [solicitudId]);
+    if (p.pendientes > 0) return;
+    const sistema = comoSistema(u);
+    await this.iniciarDesarrollo(solicitudId, sistema);
+    const s = await this.solicitudes.porId(solicitudId);
+    if (!s || s.estado !== 'EN_DESARROLLO') return;
+    s.cambiarEstado('EN_VALIDACION', sistema);
+    await db().query(`SELECT set_config('app.comentario_estado', $1, true)`, ['Entrega automática: tarea del incidente completada']);
+    await this.solicitudes.guardar(s);
+  }
+
   private async iniciarDesarrollo(solicitudId: string, u: UsuarioActual) {
     const s = await this.solicitudes.porId(solicitudId);
     if (!s || s.estado !== 'ASIGNADA') return;

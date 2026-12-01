@@ -28,8 +28,18 @@ test('rechaza títulos cortos', () => {
   }), /al menos 5/);
 });
 
-test('no se puede enviar sin criterios de aceptación', () => {
-  assert.throws(() => nueva([]).cambiarEstado('ENVIADA', solicitante), /criterio/);
+test('se puede enviar sin criterios de aceptación (el asistente ya no los pide)', () => {
+  const s = nueva([]);
+  s.cambiarEstado('ENVIADA', solicitante);
+  assert.equal(s.estado, 'ENVIADA');
+});
+
+test('el cierre automático acepta criterios pendientes', () => {
+  const s = nueva();
+  for (const [e, a] of [['ENVIADA', solicitante], ['EN_REVISION', lider], ['APROBADA', lider], ['ASIGNADA', lider],
+    ['EN_DESARROLLO', ingeniero], ['EN_VALIDACION', ingeniero]] as const) s.cambiarEstado(e, a);
+  s.cambiarEstado('CERRADA', lider, 'Cierre automático', { automatico: true });
+  assert.equal(s.estado, 'CERRADA');
 });
 
 test('otro solicitante no puede enviar una solicitud ajena', () => {

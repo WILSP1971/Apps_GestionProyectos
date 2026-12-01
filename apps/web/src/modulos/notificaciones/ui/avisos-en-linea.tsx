@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, Briefcase, Inbox, X } from 'lucide-react';
-import { TIPO_SOLICITUD_NUEVA, TIPOS_ASIGNACION_NUEVA } from '@sierraflow/contratos';
+import { ArrowRight, Briefcase, ClipboardCheck, Inbox, X } from 'lucide-react';
+import { TIPO_LISTA_PARA_VALIDAR, TIPO_SOLICITUD_NUEVA, TIPOS_ASIGNACION_NUEVA } from '@sierraflow/contratos';
 import { dbLocal, type NotificacionLocal } from '@/lib/offline/db';
 import { haceTiempo } from '@/lib/utils';
 import { Boton } from '@/componentes/ui/primitivos';
@@ -20,6 +20,10 @@ export const esSolicitudNueva = (n: Pick<NotificacionLocal, 'tipo' | 'titulo'>) 
 /** ¿La notificación es una asignación nueva para el ingeniero (solicitud, tarea o tarea de proyecto)? */
 export const esAsignacionNueva = (n: Pick<NotificacionLocal, 'tipo' | 'titulo'>) =>
   (!!n.tipo && TIPOS_ASIGNACION_NUEVA.includes(n.tipo)) || (!n.tipo && /^(Recibiste una nueva asignación|Te asignaron|Te sumaron)/.test(n.titulo));
+
+/** ¿La notificación avisa al solicitante que su solicitud quedó lista para validar? */
+export const esListaParaValidar = (n: Pick<NotificacionLocal, 'tipo' | 'titulo'>) =>
+  n.tipo === TIPO_LISTA_PARA_VALIDAR || (!n.tipo && / está lista para validar$/.test(n.titulo));
 
 interface ConfigAviso {
   perfil: Perfil;
@@ -44,6 +48,12 @@ const AVISOS: ConfigAviso[] = [
     titulo: (n) => (n === 1 ? 'Recibiste una nueva asignación' : `Recibiste ${n} asignaciones nuevas`),
     texto: (n) => (n === 1 ? 'Te asignaron trabajo en una solicitud o proyecto.' : 'Te asignaron trabajo en solicitudes o proyectos.'),
     lista: { destino: '/mis-asignaciones', etiqueta: 'Ver mis asignaciones' }, abrir: 'Abrir',
+  },
+  {
+    perfil: 'SOLICITANTE', claveSesion: 'sierraflow.avisos-validar-vistos', coincide: esListaParaValidar, Icono: ClipboardCheck,
+    titulo: (n) => (n === 1 ? 'Tu solicitud está lista para validar' : `${n} solicitudes listas para validar`),
+    texto: () => 'Revisa que haya quedado resuelta y ciérrala. Si no respondes en 24 horas se cerrará automáticamente.',
+    lista: { destino: '/mis-solicitudes', etiqueta: 'Ver mis solicitudes' }, abrir: 'Validar y cerrar',
   },
 ];
 

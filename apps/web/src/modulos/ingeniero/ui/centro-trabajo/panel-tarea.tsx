@@ -7,7 +7,7 @@ import {
   AlertTriangle, CalendarDays, Check, Clock, ExternalLink, History, Loader2, Lock, MessageSquare, Plus, Sparkles, Trash2, X,
 } from 'lucide-react';
 import {
-  ESTADOS_TAREA, ETIQUETA_ESTADO_TAREA, porcentajeSugerido,
+  ESTADOS_TAREA, ETIQUETA_ESTADO_TAREA, esIncidente, NOTA_MINIMA_INCIDENTE, porcentajeSugerido,
   type DetalleTarea, type EstadoTarea, type RegistroAvance, type SubtareaVista,
 } from '@sierraflow/contratos';
 import { cn } from '@/lib/utils';
@@ -228,11 +228,15 @@ function Registrar({ d, fuente, adjuntos, actor, alRegistrar }: {
   d: DetalleTarea; fuente: FuenteAvances; adjuntos: FuenteAdjuntos; actor: Actor; alRegistrar: (d: DetalleTarea) => void;
 }) {
   const t = d.tarea;
+  // Incidente: la tarea solo puede estar en progreso o completada, y completarla exige una nota
+  const incidente = esIncidente(d.tipoSolicitud);
   const sugerido = porcentajeSugerido(d.subtareas);
   // Si el checklist ya va por delante del avance guardado, el formulario arranca con ese porcentaje
   const desdeChecklist = t.estado !== 'COMPLETADA' && sugerido != null && sugerido > Math.round(t.avancePct);
+  const estadoInicial: EstadoTarea =
+    desdeChecklist ? (sugerido === 100 ? 'COMPLETADA' : t.estado === 'PENDIENTE' && sugerido! > 0 ? 'EN_PROGRESO' : t.estado) : t.estado;
   const [estado, setEstado] = useState<EstadoTarea>(
-    desdeChecklist ? (sugerido === 100 ? 'COMPLETADA' : t.estado === 'PENDIENTE' && sugerido! > 0 ? 'EN_PROGRESO' : t.estado) : t.estado);
+    incidente && (estadoInicial === 'PENDIENTE' || estadoInicial === 'BLOQUEADA') ? 'EN_PROGRESO' : estadoInicial);
   const [avance, setAvance] = useState(desdeChecklist ? sugerido! : Math.round(t.avancePct));
   const [autoChecklist, setAutoChecklist] = useState(desdeChecklist);
   const [horas, setHoras] = useState('');
@@ -247,6 +251,8 @@ function Registrar({ d, fuente, adjuntos, actor, alRegistrar }: {
   const delta = avance - Math.round(t.avancePct);
   const cambia = estado !== t.estado || delta !== 0 || h > 0 || !!nota.trim() || !!evidencia.trim() || archivos.length > 0;
   const faltaMotivo = estado === 'BLOQUEADA' && t.estado !== 'BLOQUEADA' && !nota.trim();
+  const completando = estado === 'COMPLETADA' && t.estado !== 'COMPLETADA';
+  const faltaNotaIncidente = incidente && completando && nota.trim().length < NOTA_MINIMA_INCIDENTE;
   const ev = useMemo(() => (evidencia.trim() && evidenciaOk ? infoEvidencia(evidencia.trim()) : null), [evidencia, evidenciaOk]);
 
   const elegirEstado = (e: EstadoTarea) => {
@@ -273,6 +279,7 @@ function Registrar({ d, fuente, adjuntos, actor, alRegistrar }: {
   }, [claveChecklist]);
 
   const enviar = async () => {
+    if (faltaNotaIncidente) { toast.error(`Describe la solución en la nota del avance (mínimo ${NOTA_MINIMA_INCIDENTE} caracteres)`); return; }
     if (!cambia || enviando || !evidenciaOk || faltaMotivo) return;
     setEnviando(true);
     try {
@@ -294,7 +301,8 @@ function Registrar({ d, fuente, adjuntos, actor, alRegistrar }: {
         }
       }
       const final = archivos.length ? await fuente.detalle(t.id, actor) : nuevo;
-      toast.success(nuevo.tarea.estado === 'COMPLETADA' && t.estado !== 'COMPLETADA' ? '¡Tarea completada! 🎉'
+      toast.success(nuevo.tarea.estado === 'COMPLETADA' && t.estado !== 'COMPLETADA'
+        ? (incidente && nuevo.estadoSolicitud === 'EN_VALIDACION' ? 'Incidente resuelto: pasó a validación del solicitante' : '¡Tarea completada! 🎉')
         : fallidos ? `Avance registrado (${fallidos} archivo(s) no se pudieron subir)` : 'Avance registrado');
       alRegistrar(final);
     } catch (e) {
@@ -312,9 +320,11 @@ function Registrar({ d, fuente, adjuntos, actor, alRegistrar }: {
       <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="radiogroup" aria-label="Estado">
         {ESTADOS_TAREA.map((e) => {
           const st = ESTILO_ESTADO[e];
+          const vetado = incidente && (e === 'PENDIENTE' || e === 'BLOQUEADA');
           return (
-            <button key={e} type="button" role="radio" aria-checked={estado === e} onClick={() => elegirEstado(e)}
-              className={cn('flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition',
+            <button key={e} type="button" role="radio" aria-checked={estado === e} onClick={() => elegirEstado(e)} disabled={vetado}
+              title={vetado ? 'En un incidente asignado la tarea solo puede estar en progreso o completada' : undefined}
+              className={cn('flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-35',
                 estado === e ? cn(st.pill, 'border-transparent ring-1 ring-inset') : 'border-borde text-atenuado hover:border-borde-fuerte hover:text-texto')}>
               <st.Icono className="size-3.5" />{ETIQUETA_ESTADO_TAREA[e]}
             </button>
@@ -384,11 +394,19 @@ function Registrar({ d, fuente, adjuntos, actor, alRegistrar }: {
       {/* Nota y evidencia */}
       <label className="mt-4 block">
         <span className="text-xs text-atenuado">
-          {estado === 'BLOQUEADA' && t.estado !== 'BLOQUEADA' ? <span className="text-red-200">Motivo del bloqueo (obligatorio)</span> : 'Nota del avance'}
+          {estado === 'BLOQUEADA' && t.estado !== 'BLOQUEADA' ? <span className="text-red-200">Motivo del bloqueo (obligatorio)</span>
+            : incidente && completando ? <span className={faltaNotaIncidente ? 'text-red-200' : 'text-emerald-200'}>Solución aplicada (obligatoria, mínimo {NOTA_MINIMA_INCIDENTE} caracteres)</span>
+            : 'Nota del avance'}
         </span>
         <textarea value={nota} onChange={(e) => setNota(e.target.value)} rows={3} maxLength={4000}
-          placeholder={estado === 'BLOQUEADA' ? '¿Qué te bloquea y qué necesitas para continuar?' : '¿Qué hiciste? ¿Qué sigue? ¿Algún riesgo?'}
-          className={cn('campo mt-1 resize-y text-sm', faltaMotivo && 'border-red-500/60')} />
+          placeholder={estado === 'BLOQUEADA' ? '¿Qué te bloquea y qué necesitas para continuar?'
+            : incidente && completando ? '¿Qué causaba el incidente y cómo se resolvió?' : '¿Qué hiciste? ¿Qué sigue? ¿Algún riesgo?'}
+          className={cn('campo mt-1 resize-y text-sm', (faltaMotivo || faltaNotaIncidente) && 'border-red-500/60')} />
+        {faltaNotaIncidente && (
+          <span className="mt-1 block text-[11px] text-red-300">
+            Faltan {NOTA_MINIMA_INCIDENTE - nota.trim().length} caracteres. Al guardarla, la solicitud pasará a validación del solicitante.
+          </span>
+        )}
       </label>
       <label className="mt-3 block">
         <span className="text-xs text-atenuado">Evidencia: enlace (pull request o rama de GitHub, documento, diseño…)</span>
@@ -407,7 +425,7 @@ function Registrar({ d, fuente, adjuntos, actor, alRegistrar }: {
 
       <div className="mt-4 flex items-center justify-between gap-3">
         <span className="hidden text-[11px] text-atenuado sm:block"><kbd className="rounded border border-borde px-1">Ctrl</kbd> + <kbd className="rounded border border-borde px-1">Enter</kbd> para guardar</span>
-        <Boton type="button" onClick={() => void enviar()} disabled={!cambia || enviando || !evidenciaOk || faltaMotivo} className="ml-auto">
+        <Boton type="button" onClick={() => void enviar()} disabled={!cambia || enviando || !evidenciaOk || faltaMotivo || faltaNotaIncidente} className="ml-auto">
           {enviando ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}Registrar avance
         </Boton>
       </div>

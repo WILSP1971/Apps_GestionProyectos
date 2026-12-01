@@ -6,7 +6,8 @@ import { db, enTransaccion } from '../../../compartido/infraestructura/base-dato
 import { publicarEnOutbox } from '../../../compartido/infraestructura/outbox';
 import { REPOSITORIO_SOLICITUDES, RepositorioSolicitudes } from '../../solicitudes/dominio/solicitud.repositorio';
 
-const ESTADOS_ASIGNABLES = ['APROBADA', 'ASIGNADA', 'EN_DESARROLLO', 'EN_VALIDACION'];
+// En validación o cerrada el equipo ya no cambia (no se agregan ingenieros)
+const ESTADOS_ASIGNABLES = ['APROBADA', 'ASIGNADA', 'EN_DESARROLLO'];
 
 /**
  * Define el equipo de una solicitud (grupos e ingenieros con su rol y horas estimadas).
@@ -24,7 +25,9 @@ export class AsignarSolicitudCasoUso {
       if (!s) throw new NoEncontrado('Solicitud', solicitudId);
       if (s.version !== dto.version) throw new ConflictoConcurrencia('Solicitud', solicitudId);
       if (!ESTADOS_ASIGNABLES.includes(s.estado)) {
-        throw new ErrorDominio('ESTADO_INVALIDO', 'Solo se asignan solicitudes aprobadas o en curso');
+        throw new ErrorDominio('ESTADO_INVALIDO', s.estado === 'EN_VALIDACION'
+          ? 'La solicitud está en validación: ya no se agregan ingenieros'
+          : 'Solo se asignan solicitudes aprobadas o en curso');
       }
 
       const ids = [...new Set(dto.ingenieros.map((i) => i.usuarioId))];
@@ -77,6 +80,9 @@ export class AsignarSolicitudCasoUso {
                              WHERE a.solicitud_id = $1 AND a.grupo_id = g.id AND a.usuario_id IS NULL AND a.activa)`,
         [solicitudId, dto.grupos, lider.id, dto.comentario ?? null]);
 
+      // --- Incidente: su tarea se crea sola, a nombre del primer ingeniero asignado ---
+      if (s.datos.tipo === 'INCIDENTE' && ids.length) await this.crearTareaIncidente(solicitudId, s.datos.titulo, ids[0]!, lider);
+
       // --- Estado y eventos ---
       if (s.estado === 'APROBADA') {
         await db().query(`SELECT set_config('app.comentario_estado', $1, true)`, [dto.comentario ?? '']);
@@ -91,5 +97,22 @@ export class AsignarSolicitudCasoUso {
       const { rows: [v] } = await db().query(`SELECT estado, version FROM gestion.solicitudes WHERE id = $1`, [solicitudId]);
       return { id: solicitudId, estado: v.estado, version: v.version, nuevos: nuevos.length, retirados: retirados.length };
     });
+  }
+
+  /**
+   * Tarea automática del incidente (solo si la solicitud aún no tiene tareas): mismo título, frente Diseño,
+   * responsable el ingeniero asignado, 1 hora estimada, inicio y entrega hoy, y ya en progreso.
+   */
+  private async crearTareaIncidente(solicitudId: string, titulo: string, responsableId: string, lider: UsuarioActual) {
+    const { rowCount } = await db().query(`SELECT 1 FROM gestion.tareas WHERE solicitud_id = $1 AND NOT eliminado LIMIT 1`, [solicitudId]);
+    if (rowCount) return;
+    const { rows: [t] } = await db().query(
+      `INSERT INTO gestion.tareas(solicitud_id, titulo, grupo_id, responsable_id, peso, horas_estimadas, fecha_inicio, fecha_fin_plan, estado, creado_por)
+       VALUES ($1, left($2, 200), (SELECT id FROM gestion.grupos_trabajo WHERE nombre = 'Diseño' LIMIT 1), $3, 1, 1,
+               current_date, current_date, 'EN_PROGRESO', $4)
+       RETURNING id`, [solicitudId, titulo, responsableId, lider.id]);
+    await db().query(
+      `INSERT INTO gestion.tarea_avances(tarea_id, usuario_id, tipo, nota) VALUES ($1, $2, 'CREACION', 'Tarea creada automáticamente para el incidente')`,
+      [t.id, lider.id]);
   }
 }

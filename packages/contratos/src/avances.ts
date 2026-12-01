@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ESTADOS_TAREA, type EstadoTarea, type MiTarea } from './evaluacion';
 import type { EstadoSolicitud } from './estados';
+import type { TipoSolicitud } from './solicitudes';
 import type { AdjuntoVista } from './adjuntos';
 
 /**
@@ -71,6 +72,8 @@ export interface DetalleTarea {
   bitacora: RegistroAvance[];
   /** Estado de la solicitud dueña (para el pipeline); null en tareas del proyecto. */
   estadoSolicitud: EstadoSolicitud | null;
+  /** Tipo de la solicitud dueña: los incidentes tienen reglas propias (nota obligatoria al completar…) */
+  tipoSolicitud?: TipoSolicitud | null;
   permisos: { registrar: boolean; checklist: boolean };
   /** Solo en la respuesta de "registrar avance": id del registro creado (para subirle evidencias) */
   registroId?: string;

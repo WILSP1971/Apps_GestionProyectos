@@ -86,3 +86,6 @@ export const TIPO_SOLICITUD_NUEVA = 'solicitud.enviada';
 export const TIPOS_ASIGNACION_NUEVA: readonly string[] = [
   'solicitud.asignada', 'solicitud.equipo_actualizado', 'tarea.asignada', 'proyecto.tarea_asignada',
 ];
+
+/** Aviso modal del solicitante: su solicitud quedó lista para validar y cerrar. */
+export const TIPO_LISTA_PARA_VALIDAR = 'solicitud.en_validacion';

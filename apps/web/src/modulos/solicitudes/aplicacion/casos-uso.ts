@@ -53,6 +53,7 @@ const avisarGestion = (codigo: string, titulo: string, autor: string, id: string
 export async function crearSolicitud(
   datos: NuevaSolicitud, actor: Actor, proyecto?: { id: string; codigo?: string | null; nombre?: string | null },
   aplicacion?: { id: string; nombre: string; tecnologias: string[] },
+  area?: { nombre: string; colorHex?: string },
 ): Promise<string> {
   const v = esquemaNuevaSolicitud.parse(datos);
   const id = v.id ?? nuevoId();
@@ -69,7 +70,9 @@ export async function crearSolicitud(
     prioridad: v.prioridad,
     estado,
     avancePct: 0,
-    departamento: actor.departamento,
+    departamento: area?.nombre ?? actor.departamento,
+    departamentoColor: area?.colorHex,
+    empresaNombre: v.empresaNombre ?? null,
     proyectoId: v.proyectoId ?? null,
     proyectoCodigo: v.proyectoId ? proyecto?.codigo ?? null : null,
     proyectoNombre: v.proyectoId ? proyecto?.nombre ?? null : null,
@@ -115,7 +118,6 @@ export async function cambiarEstado(id: string, hacia: EstadoSolicitud, actor: A
     const regla = transicionesDisponibles(s.estado, actor.roles).find((r) => r.hacia === hacia);
     if (!regla) throw new ErrorNegocio(`No puede pasar de ${ETIQUETA_ESTADO[s.estado]} a ${ETIQUETA_ESTADO[hacia]}`);
     if (regla.requiereComentario && !comentario?.trim()) throw new ErrorNegocio('Esta acción requiere un comentario');
-    if (hacia === 'ENVIADA' && s.criterios.length === 0) throw new ErrorNegocio('Agregue al menos un criterio de aceptación');
     if (hacia === 'ASIGNADA' && s.asignados.length === 0) {
       throw new ErrorNegocio('Elige el equipo desde la pantalla de Asignación');
     }

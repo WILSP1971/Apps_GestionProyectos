@@ -7,7 +7,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { toast } from 'sonner';
 import { CheckCircle2, FolderKanban, Loader2, Search, Sparkles, UserPlus, UsersRound, WifiOff, X } from 'lucide-react';
 import {
-  ETIQUETA_ROL_SOLICITUD, requiereProyecto, ROLES_EN_SOLICITUD, type EstadoSolicitud, type GrupoTrabajo, type IngenieroCarga, type RolEnSolicitud,
+  ESTADOS_EQUIPO_CERRADO, ETIQUETA_ROL_SOLICITUD, requiereProyecto, ROLES_EN_SOLICITUD, type EstadoSolicitud, type GrupoTrabajo, type IngenieroCarga, type RolEnSolicitud,
 } from '@sierraflow/contratos';
 import { dbLocal, type SolicitudLocal } from '@/lib/offline/db';
 import { cn } from '@/lib/utils';
@@ -129,6 +129,8 @@ export function PanelAsignacion() {
     }
   };
   const enCursoSel = !!seleccionada && EN_CURSO.includes(seleccionada.estado);
+  // En validación (o cerrada) el equipo queda fijo: no se agregan ingenieros
+  const equipoCerrado = !!seleccionada && ESTADOS_EQUIPO_CERRADO.includes(seleccionada.estado);
   // Sin el filtro de búsqueda de "Por asignar": equipo actual y candidatos, por afinidad y carga
   const ordenados = ingenieros ? ordenarRecomendados(ingenieros, {
     tecnologias: seleccionada?.tecnologias ?? [], grupos: grupos.filter((g) => gruposSel.includes(g.id)).map((g) => g.nombre),
@@ -225,11 +227,12 @@ export function PanelAsignacion() {
 
             {enCursoSel ? (
               <Tarjeta titulo={`2. Ingenieros de desarrollo · equipo actual (${equipoActual.length})`} cuerpoClassName="p-0"
-                acciones={<Boton tamano="sm" onClick={() => setAgregando(true)} disabled={!ingenieros}><UserPlus className="size-4" />Agregar ingenieros</Boton>}>
+                acciones={<Boton tamano="sm" onClick={() => setAgregando(true)} disabled={!ingenieros || equipoCerrado}
+                  title={equipoCerrado ? 'La solicitud está en validación: ya no se agregan ingenieros' : undefined}><UserPlus className="size-4" />Agregar ingenieros</Boton>}>
                 {!ingenieros ? <div className="h-32 animate-pulse" /> : equipoActual.length === 0 ? (
                   <div className="px-5 py-10 text-center text-sm text-atenuado">
                     <p>Esta solicitud aún no tiene ingenieros asignados.</p>
-                    <button type="button" className="mt-2 font-medium text-primario hover:underline" onClick={() => setAgregando(true)}>Agregar ingenieros</button>
+                    {!equipoCerrado && <button type="button" className="mt-2 font-medium text-primario hover:underline" onClick={() => setAgregando(true)}>Agregar ingenieros</button>}
                   </div>
                 ) : (
                   <ul className="divide-y divide-borde/50">
@@ -340,7 +343,8 @@ export function PanelAsignacion() {
                   <Link href="/proyectos" className="mt-2 inline-block font-medium text-primario hover:underline">Ir a Proyectos →</Link>
                 </div>
               )}
-              <Boton className="mt-4 w-full" onClick={() => void confirmar().catch(() => undefined)} disabled={guardando || totalSel === 0 || faltaProyecto}>
+              {equipoCerrado && <p className="mt-4 text-xs text-atenuado">La solicitud está en validación: el equipo ya no se modifica.</p>}
+              <Boton className="mt-4 w-full" onClick={() => void confirmar().catch(() => undefined)} disabled={guardando || totalSel === 0 || faltaProyecto || equipoCerrado}>
                 {guardando && <Loader2 className="size-4 animate-spin" />}
                 {seleccionada.estado === 'APROBADA' ? 'Confirmar asignación y actualizar estado' : 'Actualizar equipo'}
               </Boton>

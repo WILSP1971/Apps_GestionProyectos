@@ -12,8 +12,8 @@ export class CrearSolicitudCasoUso {
   constructor(@Inject(REPOSITORIO_SOLICITUDES) private readonly repo: RepositorioSolicitudes) {}
 
   async ejecutar(dto: NuevaSolicitud, usuario: UsuarioActual): Promise<{ id: string; estado: string }> {
-    if (!usuario.departamentoId) {
-      throw new ErrorDominio('SIN_DEPARTAMENTO', 'Su usuario no tiene un departamento asignado');
+    if (!dto.departamentoId && !usuario.departamentoId) {
+      throw new ErrorDominio('SIN_DEPARTAMENTO', 'Elige el área o departamento de la solicitud');
     }
     return enTransaccion(usuario.id, async () => {
       // Idempotencia básica para clientes offline que reintentan con el mismo UUID
@@ -22,6 +22,7 @@ export class CrearSolicitudCasoUso {
         if (existente) return { id: existente.id, estado: existente.estado };
       }
       if (dto.proyectoId) await this.validarProyecto(dto.proyectoId, usuario);
+      if (dto.departamentoId) await this.validarArea(dto.departamentoId);
       // La solicitud hereda las tecnologías de la aplicación: con ellas se recomiendan ingenieros
       const tecnologiasApp = dto.aplicacionId ? await this.validarAplicacion(dto.aplicacionId, dto.tipo) : [];
       const s = Solicitud.crear(dto.id ?? randomUUID(), {
@@ -32,9 +33,11 @@ export class CrearSolicitudCasoUso {
         tipo: dto.tipo,
         prioridad: dto.prioridad,
         solicitanteId: usuario.id,
-        departamentoId: usuario.departamentoId!,
+        departamentoId: dto.departamentoId ?? usuario.departamentoId!,
         proyectoId: dto.proyectoId ?? null,
         aplicacionId: dto.aplicacionId ?? null,
+        empresaId: dto.empresaId?.trim() || null,
+        empresaNombre: dto.empresaNombre?.trim() || null,
         fechaDeseada: dto.fechaDeseada || null,
         criterios: dto.criterios,
         tecnologias: dto.tecnologias.length ? dto.tecnologias : tecnologiasApp,
@@ -57,6 +60,11 @@ export class CrearSolicitudCasoUso {
     if (!a.activo) throw new ErrorDominio('APLICACION_INACTIVA', `La aplicación "${a.nombre}" ya no está disponible`);
     if (!a.del_tipo) throw new ErrorDominio('APLICACION_OTRO_TIPO', `La aplicación "${a.nombre}" no está asignada a este tipo de requerimiento`);
     return a.tecnologias;
+  }
+
+  private async validarArea(id: string) {
+    const { rowCount } = await db().query(`SELECT 1 FROM gestion.departamentos WHERE id = $1 AND activo AND NOT eliminado`, [id]);
+    if (!rowCount) throw new ErrorDominio('AREA_INVALIDA', 'El área elegida no existe o está inactiva');
   }
 
   /** Regla 2: crear la solicitud ya dentro de un proyecto (desde la pantalla del proyecto). */

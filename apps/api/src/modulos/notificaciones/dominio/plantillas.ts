@@ -29,6 +29,9 @@ export interface Regla {
 }
 
 const por = (c: ContextoEvento) => (c.actor ? ` por ${c.actor}` : '');
+/** Comentario con el que el sistema registra el cierre automático (servicio CierreAutomatico). */
+export const COMENTARIO_CIERRE_AUTOMATICO = 'Cierre automático: venció el plazo de validación sin respuesta del solicitante';
+const esCierreAutomatico = (c: ContextoEvento) => !!c.comentario?.startsWith('Cierre automático');
 const motivo = (c: ContextoEvento) => (c.comentario ? ` Motivo: ${c.comentario}` : '');
 
 export const PLANTILLAS: Record<string, Regla[]> = {
@@ -82,12 +85,20 @@ export const PLANTILLAS: Record<string, Regla[]> = {
   'solicitud.en_validacion': [{
     quien: 'SOLICITANTE', grupo: 'MIS_SOLICITUDES', severidad: 'ALERTA',
     titulo: (c) => `${c.codigo} está lista para validar`,
-    mensaje: (c) => `Revisa "${c.titulo}" y confirma los criterios de aceptación para cerrarla.`,
+    mensaje: (c) => `Revisa "${c.titulo}" y ciérrala si quedó resuelta. Si no respondes en 24 horas se cerrará automáticamente.`,
   }],
   'solicitud.cerrada': [{
     quien: 'ASIGNADOS', grupo: 'ASIGNACIONES', severidad: 'EXITO',
     titulo: (c) => `${c.codigo} fue cerrada`,
-    mensaje: (c) => `"${c.titulo}" fue aceptada y cerrada${por(c)}. ¡Buen trabajo!`,
+    mensaje: (c) => (esCierreAutomatico(c)
+      ? `"${c.titulo}" se cerró automáticamente: pasó el plazo de validación sin respuesta del solicitante.`
+      : `"${c.titulo}" fue aceptada y cerrada${por(c)}. ¡Buen trabajo!`),
+  }, {
+    quien: 'SOLICITANTE', grupo: 'MIS_SOLICITUDES', severidad: 'INFO',
+    titulo: (c) => `${c.codigo} fue cerrada`,
+    mensaje: (c) => (esCierreAutomatico(c)
+      ? `Tu solicitud "${c.titulo}" se cerró automáticamente porque no se validó dentro del plazo. Si el problema continúa, crea una nueva.`
+      : `Tu solicitud "${c.titulo}" quedó cerrada${por(c)}.`),
   }],
   'solicitud.cancelada': [
     {
